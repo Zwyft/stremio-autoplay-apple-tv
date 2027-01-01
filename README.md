@@ -1,6 +1,6 @@
 # Stremio Autoplay for Apple TV
 
-Stremio Autoplay for tvOS 26. This build is for Jake Farmer's Apple TV HD (4th generation, A1625, A8, 1080p, tvOS 26.6.1). It is unsigned, for a jailbroken Apple TV.
+Stremio Autoplay for tvOS 26. This build is for Apple TV HD (4th generation, A1625, A8, 1080p, tvOS 26.6.1). It is unsigned, for a jailbroken Apple TV.
 
 This repo is separate from the Android TV app at `Zwyft/stremio-autoplay-tv`.
 
