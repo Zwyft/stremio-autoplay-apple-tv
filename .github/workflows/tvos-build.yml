@@ -162,3 +162,49 @@ jobs:
           body_path: release-body.md
           fail_on_unmatched_files: true
           files: dist/*
+
+  sileo:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Publishing Sileo repo for $VERSION"
+
+      - name: Download tvOS build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: StremioAutoplay-tvOS-unsigned
+          path: dist
+
+      - name: Build .deb and Sileo Packages
+        run: |
+          set -euo pipefail
+          unzip -q "dist/stremio-autoplay-tvos-${VERSION}.app.zip" -d dist/unpacked
+          APP="dist/unpacked/StremioAutoplay.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::StremioAutoplay.app was not found in the build artifact"
+            find dist -maxdepth 3 -type d | head -40
+            exit 1
+          fi
+          python3 scripts/build_sileo_repo.py --app "$APP" --version "$VERSION" --out-dir sileo-repo
+          ls -lh sileo-repo sileo-repo/debs
+          cat sileo-repo/Packages
+
+      - name: Publish Sileo repo to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./sileo-repo
+          publish_branch: gh-pages
+          force_orphan: true
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
+          commit_message: Publish Sileo repo ${{ env.VERSION }}
