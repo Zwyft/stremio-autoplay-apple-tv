@@ -11,7 +11,7 @@ import tarfile
 
 PACKAGE_ID = "app.stremioorigin.appletv"
 PACKAGE_NAME = "Stremio Autoplay"
-ARCHITECTURE = "iphoneos-arm64"
+ARCHITECTURE = "appletvos-arm64"
 MAINTAINER = "Zwyft"
 DESCRIPTION = "Stremio Autoplay for Apple TV HD"
 
@@ -183,11 +183,33 @@ def main() -> None:
     packages_path = os.path.join(args.out_dir, "Packages")
     with open(packages_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(packages)
+    packages_gz = gzip_bytes(packages.encode("utf-8"))
     with open(os.path.join(args.out_dir, "Packages.gz"), "wb") as f:
-        f.write(gzip_bytes(packages.encode("utf-8")))
+        f.write(packages_gz)
+
+    packages_bytes = packages.encode("utf-8")
+    release = (
+        "Origin: Stremio Autoplay\n"
+        "Label: Stremio Autoplay\n"
+        "Suite: stable\n"
+        "Version: 1.0\n"
+        "Codename: tvos\n"
+        f"Architectures: {ARCHITECTURE}\n"
+        "Components: main\n"
+        "Description: Stremio Autoplay for Apple TV HD\n"
+        "MD5Sum:\n"
+        f" {hashlib.md5(packages_bytes).hexdigest()} {len(packages_bytes)} Packages\n"
+        f" {hashlib.md5(packages_gz).hexdigest()} {len(packages_gz)} Packages.gz\n"
+        "SHA256:\n"
+        f" {hashlib.sha256(packages_bytes).hexdigest()} {len(packages_bytes)} Packages\n"
+        f" {hashlib.sha256(packages_gz).hexdigest()} {len(packages_gz)} Packages.gz\n"
+    )
+    with open(os.path.join(args.out_dir, "Release"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(release)
 
     print(f"Built {deb_path} ({os.path.getsize(deb_path)} bytes)")
     print(packages)
+    print(release)
 
 
 if __name__ == "__main__":
