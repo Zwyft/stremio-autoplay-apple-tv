@@ -6,12 +6,6 @@ struct PlayRoute: Identifiable {
     let autoplay: Bool
 }
 
-private enum DetailFocus: Hashable {
-    case back
-    case play
-    case choose
-}
-
 struct DetailView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -24,7 +18,6 @@ struct DetailView: View {
     @State private var playRoute: PlayRoute?
     @State private var didAutoOpen = false
     @Namespace private var focusScope
-    @FocusState private var focusedAction: DetailFocus?
 
     init(item: CatalogItem, autoPlay: Bool) {
         self.item = item
@@ -89,7 +82,6 @@ struct DetailView: View {
                                 .font(.system(size: 18, weight: .semibold))
                         }
                         .buttonStyle(.bordered)
-                        .focused($focusedAction, equals: .back)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity)
@@ -132,12 +124,10 @@ struct DetailView: View {
                                     openStreams(autoplay: true)
                                 }
                                 .disabled(display.type == "series" && selectedVideo == nil)
-                                .focused($focusedAction, equals: .play)
                                 .prefersDefaultFocus(true, in: focusScope)
                                 SecondaryActionButton(title: "Choose stream", systemImage: "list.bullet") {
                                     openStreams(autoplay: false)
                                 }
-                                .focused($focusedAction, equals: .choose)
                             }
                             .padding(.top, 4)
                             .focusSection()
@@ -190,7 +180,6 @@ struct DetailView: View {
             }
         }
         .focusScope(focusScope)
-        .defaultFocus($focusedAction, defaultFocusAction)
         .onExitCommand { dismiss() }
         .task {
             let loaded = await model.loadDetails(for: item)
@@ -220,11 +209,6 @@ struct DetailView: View {
         return "Play"
     }
 
-    private var defaultFocusAction: DetailFocus? {
-        if display.type == "series" && selectedVideo == nil { return .back }
-        return .play
-    }
-
     private func openStreams(autoplay: Bool) {
         let request = model.makePlayRequest(for: display, video: display.type == "series" ? selectedVideo : nil)
         playRoute = PlayRoute(request: request, autoplay: autoplay)
@@ -249,6 +233,7 @@ struct SeasonButton: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isFocused ? 1.04 : 1.0)
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isFocused)
     }
 }
 
@@ -297,6 +282,6 @@ struct EpisodeRow: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isFocused ? 1.01 : 1.0)
-        .animation(.easeOut(duration: 0.12), value: isFocused)
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isFocused)
     }
 }

@@ -29,7 +29,6 @@ struct StreamsView: View {
                 streamList
             }
         }
-        .onExitCommand { dismiss() }
         .task {
             await load()
         }
@@ -182,6 +181,7 @@ struct StreamsView: View {
             }
             .focusSection()
         }
+        .onExitCommand { dismiss() }
     }
 
     private func play(_ item: RankedStream) {
@@ -261,6 +261,6 @@ struct StreamRow: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isFocused ? 1.01 : 1.0)
-        .animation(.easeOut(duration: 0.12), value: isFocused)
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isFocused)
     }
 }

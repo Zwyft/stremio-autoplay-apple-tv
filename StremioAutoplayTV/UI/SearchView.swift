@@ -7,6 +7,7 @@ struct SearchView: View {
     @State private var message: String?
     @State private var lastQuery = ""
     @State private var route: HomeRoute?
+    @State private var searchID = UUID()
 
     private let columns = [GridItem(.adaptive(minimum: 220, maximum: 240), spacing: 28)]
 
@@ -36,7 +37,7 @@ struct SearchView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Color.appPurple)
-                    .disabled(isSearching || trimmedQuery.isEmpty)
+                    .disabled(trimmedQuery.isEmpty)
                 }
                 .padding(.horizontal, 50)
                 .focusSection()
@@ -93,24 +94,30 @@ struct SearchView: View {
 
     private func runSearch() {
         let text = trimmedQuery
-        guard !text.isEmpty, !isSearching else { return }
+        guard !text.isEmpty else { return }
+        let id = UUID()
+        searchID = id
         lastQuery = text
         message = nil
         results = []
         isSearching = true
         Task {
-            let combined = await withTaskGroup(of: [CatalogItem].self) { group in
-                for type in ["movie", "series"] {
+            let combined = await withTaskGroup(of: (Int, [CatalogItem]).self) { group in
+                for (index, type) in ["movie", "series"].enumerated() {
                     group.addTask {
-                        return (try? await StremioAPI.search(type: type, query: text)) ?? []
+                        let list = (try? await StremioAPI.search(type: type, query: text)) ?? []
+                        return (index, list)
                     }
                 }
-                var all: [CatalogItem] = []
-                for await list in group {
-                    all.append(contentsOf: list)
+                var lists = [[CatalogItem](), [CatalogItem]()]
+                for await (index, list) in group {
+                    if index < lists.count {
+                        lists[index] = list
+                    }
                 }
-                return all
+                return lists[0] + lists[1]
             }
+            guard searchID == id else { return }
             var seen = Set<String>()
             var unique: [CatalogItem] = []
             for item in combined where seen.insert(item.id).inserted {
