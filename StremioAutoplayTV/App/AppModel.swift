@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     @Published var homeMessage: String?
 
     private var didStart = false
+    private var liveEPGURLs: [URL] = []
+    private var didStartLiveGuide = false
 
     var isSignedIn: Bool { authKey != nil && user != nil }
     var canEnterApp: Bool { isSignedIn || guestMode }
@@ -68,10 +70,10 @@ final class AppModel: ObservableObject {
             }
         } else {
             addons = Addon.defaults
+            guestMode = true
+            UserDefaults.standard.set(true, forKey: "guestMode")
             isBootstrapping = false
-            if guestMode {
-                await loadHome()
-            }
+            await loadHome()
         }
     }
 
@@ -196,12 +198,14 @@ final class AppModel: ObservableObject {
 
         var failures = 0
 
-        // Load the two Cinemeta rows in parallel and show each one as soon as it arrives.
+        // Load the two Cinemeta rows in parallel, then show them in a stable order.
+        var cinemetaMovies: HomeRow?
+        var cinemetaSeries: HomeRow?
         await withTaskGroup(of: (HomeRow?, Bool).self) { group in
             group.addTask {
                 do {
                     let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top", timeout: 20)
-                    let limited = Array(movies.prefix(40))
+                    let limited = Array(movies.prefix(30))
                     guard !limited.isEmpty else { return (nil, false) }
                     return (HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: limited), false)
                 } catch {
@@ -211,7 +215,7 @@ final class AppModel: ObservableObject {
             group.addTask {
                 do {
                     let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top", timeout: 20)
-                    let limited = Array(series.prefix(40))
+                    let limited = Array(series.prefix(30))
                     guard !limited.isEmpty else { return (nil, false) }
                     return (HomeRow(id: "cinemeta-series", title: "Popular Series", items: limited), false)
                 } catch {
@@ -220,13 +224,19 @@ final class AppModel: ObservableObject {
             }
             for await (row, failed) in group {
                 if let row = row {
-                    homeRows.append(row)
+                    if row.id == "cinemeta-movies" {
+                        cinemetaMovies = row
+                    } else {
+                        cinemetaSeries = row
+                    }
                 }
                 if failed {
                     failures += 1
                 }
             }
         }
+        if let row = cinemetaMovies { homeRows.append(row) }
+        if let row = cinemetaSeries { homeRows.append(row) }
 
         // Load a few account addon rows in parallel and append them as they finish.
         if isSignedIn {
@@ -248,7 +258,7 @@ final class AppModel: ObservableObject {
                             guard let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id, timeout: 15), !items.isEmpty else {
                                 return nil
                             }
-                            let limited = Array(items.prefix(40))
+                            let limited = Array(items.prefix(30))
                             return HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: limited)
                         }
                     }
@@ -305,12 +315,16 @@ final class AppModel: ObservableObject {
         liveCountry = code
         UserDefaults.standard.set(code, forKey: "liveCountry")
         liveChannels = []
+        liveEPGURLs = []
         tvGuide = .empty
+        didStartLiveGuide = false
+        guideLoading = false
         Task { await loadLive(force: true) }
     }
 
-    func loadLive(force: Bool = false) async {
-        if !force && !liveChannels.isEmpty { return }
+    /// Load the channel list in the background for the Home live row. The TV guide waits until Live TV opens.
+    func loadLivePreview() async {
+        if !liveChannels.isEmpty || isLoadingLive { return }
         let code = liveCountry
         isLoadingLive = true
         defer { isLoadingLive = false }
@@ -318,16 +332,49 @@ final class AppModel: ObservableObject {
             let playlist = try await IPTVService.fetchPlaylist(url: IPTVService.playlistURL(country: code))
             guard code == liveCountry else { return }
             liveChannels = playlist.channels
-            guideLoading = true
-            Task { [weak self] in
-                let guide = await IPTVService.fetchGuide(epgURLs: playlist.epgURLs, channels: playlist.channels)
-                guard let self = self, code == self.liveCountry else { return }
-                self.tvGuide = guide
-                self.guideLoading = false
-            }
+            liveEPGURLs = playlist.epgURLs
+        } catch {
+            // The Live TV page shows the error and the retry button.
+        }
+    }
+
+    func loadLive(force: Bool = false) async {
+        if !force && !liveChannels.isEmpty {
+            startLiveGuideIfNeeded()
+            return
+        }
+        let code = liveCountry
+        isLoadingLive = true
+        defer { isLoadingLive = false }
+        do {
+            let playlist = try await IPTVService.fetchPlaylist(url: IPTVService.playlistURL(country: code))
+            guard code == liveCountry else { return }
+            liveChannels = playlist.channels
+            liveEPGURLs = playlist.epgURLs
+            didStartLiveGuide = false
+            startLiveGuideIfNeeded()
         } catch {
             if code == liveCountry {
                 errorMessage = "Could not load Live TV: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func startLiveGuideIfNeeded() {
+        guard !didStartLiveGuide, !liveChannels.isEmpty, !liveEPGURLs.isEmpty else { return }
+        didStartLiveGuide = true
+        let code = liveCountry
+        let epgURLs = liveEPGURLs
+        let channels = liveChannels
+        guideLoading = true
+        Task { [weak self] in
+            let guide = await IPTVService.fetchGuide(epgURLs: epgURLs, channels: channels)
+            guard let self = self else { return }
+            if code == self.liveCountry {
+                self.tvGuide = guide
+                self.guideLoading = false
+            } else {
+                self.didStartLiveGuide = false
             }
         }
     }

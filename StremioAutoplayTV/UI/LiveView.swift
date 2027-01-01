@@ -23,10 +23,16 @@ extension LiveChannel {
 
 struct LiveView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     let isSports: Bool
 
     @State private var playing: LiveChannel?
     @State private var guideOpen = false
+
+    init(isSports: Bool, initialChannel: LiveChannel? = nil) {
+        self.isSports = isSports
+        _playing = State(initialValue: initialChannel)
+    }
 
     private var channels: [LiveChannel] {
         return isSports ? model.sportsChannels : model.liveChannels
@@ -46,6 +52,14 @@ struct LiveView: View {
 
     var body: some View {
         ZStack {
+            Color.appBackground.ignoresSafeArea()
+            RadialGradient(
+                colors: [Color.appPurple.opacity(0.20), Color.clear],
+                center: .topTrailing,
+                startRadius: 30,
+                endRadius: 950
+            )
+            .ignoresSafeArea()
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
@@ -56,33 +70,37 @@ struct LiveView: View {
                                 .font(.system(size: 22, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.72))
                         }
-                        .padding(.horizontal, 50)
+                        .padding(.horizontal, 62)
                         .padding(.top, 20)
                     } else if channels.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("No channels are loaded yet.")
                                 .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white)
                             Text("Check the internet connection, then reload. Live TV and Sports come from iptv-org.")
                                 .font(.system(size: 18))
                                 .foregroundStyle(.white.opacity(0.62))
-                            Button("Reload") {
+                            FocusPillButton(kind: .primary) {
+                                Label("Reload", systemImage: "arrow.clockwise")
+                                    .font(.system(size: 19, weight: .bold))
+                            } action: {
                                 Task { await reload() }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(Color.appPurple)
                         }
-                        .padding(.horizontal, 50)
+                        .padding(.horizontal, 62)
                         .padding(.top, 10)
+                        .focusSection()
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330, maximum: 350), spacing: 22)], alignment: .leading, spacing: 22) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330, maximum: 350), spacing: 20)], alignment: .leading, spacing: 20) {
                             ForEach(channels) { channel in
                                 ChannelCard(channel: channel, guide: guide) {
                                     playing = channel
                                 }
                             }
                         }
-                        .padding(.horizontal, 50)
-                        .padding(.bottom, 60)
+                        .padding(.horizontal, 62)
+                        .padding(.bottom, 64)
+                        .focusSection()
                     }
                 }
             }
@@ -101,6 +119,11 @@ struct LiveView: View {
                 )
                 .zIndex(10)
                 .transition(.opacity)
+            }
+        }
+        .onExitCommand {
+            if !guideOpen {
+                dismiss()
             }
         }
         .task {
@@ -123,54 +146,63 @@ struct LiveView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
-                Circle().fill(Color.appRed).frame(width: 10, height: 10)
-                Text(isSports ? "SPORTS" : "LIVE")
-                    .font(.system(size: 17, weight: .heavy))
-                    .tracking(1.6)
-                Text("·")
-                Text("\(channels.count) channels")
-                    .font(.system(size: 17, weight: .medium))
-                if !isSports {
-                    Text("·")
-                    Text(IPTVService.countryName(model.liveCountry))
-                        .font(.system(size: 17, weight: .medium))
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 9) {
+                        Circle().fill(Color.appRed).frame(width: 10, height: 10)
+                        Text(isSports ? "SPORTS" : "LIVE")
+                            .font(.system(size: 17, weight: .heavy))
+                            .tracking(1.6)
+                        Text("·")
+                        Text("\(channels.count) channels")
+                            .font(.system(size: 17, weight: .medium))
+                        if !isSports {
+                            Text("·")
+                            Text(IPTVService.countryName(model.liveCountry))
+                                .font(.system(size: 17, weight: .medium))
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(0.72))
+
+                    Text(isSports ? "SPORTS" : "ALL CHANNELS")
+                        .font(.system(size: 58, weight: .heavy))
+                        .foregroundStyle(.white)
+
+                    Text(isSports ? "Sports channels from iptv-org in English-speaking countries." : "Free channels from iptv-org. Select a channel to watch. Open the TV Guide for what is on now and next.")
+                        .font(.system(size: 19))
+                        .foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer()
+                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
+                    Label("Close", systemImage: "xmark")
+                        .font(.system(size: 17, weight: .semibold))
+                } action: {
+                    dismiss()
                 }
             }
-            .foregroundStyle(.white.opacity(0.72))
-
-            Text(isSports ? "SPORTS" : "ALL CHANNELS")
-                .font(.system(size: 58, weight: .heavy))
-                .foregroundStyle(.white)
-
-            Text(isSports ? "Sports channels from iptv-org in English-speaking countries." : "Free channels from iptv-org. Select a channel to watch. Open the TV Guide for what is on now and next.")
-                .font(.system(size: 19))
-                .foregroundStyle(.white.opacity(0.65))
 
             HStack(spacing: 14) {
-                Button {
-                    guideOpen = true
-                } label: {
+                FocusPillButton(kind: .primary) {
                     Label("TV Guide", systemImage: "calendar")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 19, weight: .bold))
+                } action: {
+                    guideOpen = true
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.appPurple)
                 .disabled(channels.isEmpty)
 
-                Button {
-                    Task { await reload() }
-                } label: {
+                FocusPillButton(kind: .glass) {
                     Label("Reload", systemImage: "arrow.clockwise")
                         .font(.system(size: 19, weight: .semibold))
+                } action: {
+                    Task { await reload() }
                 }
-                .buttonStyle(.bordered)
                 .disabled(isLoading)
             }
             .padding(.top, 2)
+            .focusSection()
         }
-        .padding(.horizontal, 50)
-        .padding(.top, 8)
+        .padding(.horizontal, 62)
+        .padding(.top, 34)
     }
 
     private func reload() async {
@@ -188,14 +220,14 @@ struct ChannelCard: View {
     let action: () -> Void
 
     var body: some View {
-        FocusableCard(action: action) {
+        FocusableCard(cornerRadius: 16, focusedScale: 1.04, action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 13) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10)
                             .fill(Color.white.opacity(0.08))
                         if channel.logo != nil {
-                            RemoteImage(url: channel.logo, contentMode: .fit)
+                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 180)
                                 .frame(width: 64, height: 64)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -248,8 +280,8 @@ struct ChannelCard: View {
             }
             .padding(16)
             .frame(width: 334, height: 150, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color.appPanel))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.07), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.appBackgroundRaised.opacity(0.62)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
     }
 }

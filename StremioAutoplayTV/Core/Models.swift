@@ -297,6 +297,26 @@ struct LibraryItem: Identifiable, Equatable, Hashable {
     let background: String?
     let progress: Double
     let lastWatched: Date?
+    let timeOffset: Double?
+    let duration: Double?
+
+    var remainingText: String? {
+        let total = duration ?? 0
+        guard total > 60 else { return nil }
+        let elapsed = timeOffset ?? (total * progress)
+        let remaining = max(0, total - elapsed)
+        guard remaining > 30 else { return nil }
+        // Stremio stores duration and timeOffset in milliseconds.
+        let seconds = total >= 100_000 ? remaining / 1000 : remaining
+        let minutes = Int((seconds / 60).rounded())
+        guard minutes >= 1 else { return nil }
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let mins = minutes % 60
+            return mins > 0 ? "\(hours)h \(mins)m left" : "\(hours)h left"
+        }
+        return "\(minutes)m left"
+    }
 
     var asCatalogItem: CatalogItem {
         let isImdb = id.hasPrefix("tt")
@@ -344,7 +364,9 @@ struct LibraryItem: Identifiable, Equatable, Hashable {
             poster: json.optString("poster"),
             background: json.optString("background"),
             progress: progress,
-            lastWatched: lastWatched
+            lastWatched: lastWatched,
+            timeOffset: state.double("timeOffset"),
+            duration: state.double("duration")
         )
     }
 }

@@ -64,4 +64,4 @@ jobs:
         with:
           name: tvos-simulator-smoke
           path: artifacts/
-          if-no-files-found: warning
+          if-no-files-found: warn

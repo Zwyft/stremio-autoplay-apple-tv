@@ -1,12 +1,9 @@
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
+    case discover = "Discover"
     case home = "Home"
     case library = "Library"
-    case search = "Search"
-    case live = "Live TV"
-    case sports = "Sports"
-    case settings = "Settings"
 
     var id: String { rawValue }
 }
@@ -39,29 +36,35 @@ struct RootView: View {
 struct MainTabsView: View {
     @EnvironmentObject var model: AppModel
     @State private var tab: AppTab = .home
+    @State private var showSearch = false
+    @State private var showSettings = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(tab: $tab)
+        ZStack(alignment: .top) {
+            Color.appBackground.ignoresSafeArea()
+
             Group {
                 switch tab {
+                case .discover:
+                    DiscoverView()
                 case .home:
                     HomeView()
                 case .library:
                     LibraryView()
-                case .search:
-                    SearchView()
-                case .live:
-                    LiveView(isSports: false)
-                case .sports:
-                    LiveView(isSports: true)
-                case .settings:
-                    SettingsView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            TopBar(tab: $tab, onSearch: { showSearch = true }, onSettings: { showSettings = true })
+                .zIndex(10)
         }
         .background(Color.appBackground.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showSearch) {
+            SearchView()
+        }
+        .fullScreenCover(isPresented: $showSettings) {
+            SettingsView()
+        }
     }
 }
 
@@ -74,8 +77,15 @@ struct SignInView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color.appBackground, Color.appBackgroundRaised, Color.appBackground], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
+            Color.appBackground.ignoresSafeArea()
+            RadialGradient(
+                colors: [Color.appPurple.opacity(0.24), Color.clear],
+                center: .topLeading,
+                startRadius: 30,
+                endRadius: 900
+            )
+            .ignoresSafeArea()
+
             HStack(spacing: 70) {
                 VStack(alignment: .leading, spacing: 22) {
                     ZStack {
@@ -88,6 +98,7 @@ struct SignInView: View {
                     }
                     Text("Stremio Autoplay")
                         .font(.system(size: 58, weight: .heavy))
+                        .foregroundStyle(.white)
                     Text("Press Play. The best stream starts by itself.")
                         .font(.system(size: 27, weight: .medium))
                         .foregroundStyle(.white.opacity(0.76))
@@ -103,6 +114,7 @@ struct SignInView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Sign in to Stremio")
                         .font(.system(size: 36, weight: .bold))
+                        .foregroundStyle(.white)
                     Text("Your library and addons load from your account. You can also use a Stremio API token.")
                         .font(.system(size: 19))
                         .foregroundStyle(.white.opacity(0.66))
@@ -128,8 +140,16 @@ struct SignInView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    HStack(spacing: 16) {
-                        Button {
+                    HStack(spacing: 14) {
+                        FocusPillButton(kind: .primary) {
+                            HStack(spacing: 10) {
+                                if model.isAuthenticating {
+                                    ProgressView().tint(Color.appInk)
+                                }
+                                Text(model.isAuthenticating ? "Signing in…" : "Sign in")
+                                    .font(.system(size: 21, weight: .bold))
+                            }
+                        } action: {
                             Task {
                                 if mode == 0 {
                                     await model.signIn(email: email, password: password)
@@ -137,25 +157,18 @@ struct SignInView: View {
                                     await model.signIn(token: token)
                                 }
                             }
-                        } label: {
-                            HStack(spacing: 10) {
-                                if model.isAuthenticating { ProgressView().tint(.white) }
-                                Text(model.isAuthenticating ? "Signing in…" : "Sign in")
-                                    .font(.system(size: 21, weight: .bold))
-                            }
-                            .padding(.horizontal, 12)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color.appPurple)
                         .disabled(model.isAuthenticating || !canSubmit)
 
-                        Button("Browse without an account") {
+                        FocusPillButton(kind: .glass) {
+                            Text("Browse without an account")
+                                .font(.system(size: 19, weight: .semibold))
+                        } action: {
                             model.skipSignIn()
                         }
-                        .font(.system(size: 19, weight: .semibold))
-                        .buttonStyle(.bordered)
                         .disabled(model.isAuthenticating)
                     }
+                    .focusSection()
 
                     Text("No account? The app can still use the default Cinemeta, Torrentio and OpenSubtitles addons. A library needs sign-in.")
                         .font(.system(size: 15))
@@ -195,6 +208,7 @@ private struct FeatureLine: View {
 }
 
 private struct ModeButton: View {
+    @Environment(\.isFocused) private var isFocused
     let title: String
     let selected: Bool
     let action: () -> Void
@@ -203,12 +217,20 @@ private struct ModeButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(selected ? 1 : 0.7))
+                .foregroundStyle(.white.opacity(selected || isFocused ? 1 : 0.7))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .background(Capsule().fill(selected ? Color.appPurple : Color.white.opacity(0.08)))
+                .background(
+                    Capsule().fill(
+                        selected ? Color.appPurple.opacity(isFocused ? 0.95 : 0.80) : Color.white.opacity(isFocused ? 0.18 : 0.08)
+                    )
+                )
+                .overlay(Capsule().stroke(Color.appPurpleLight.opacity(isFocused ? 1.0 : 0.0), lineWidth: 2))
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .scaleEffect(isFocused ? 1.04 : 1.0)
+        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: isFocused)
     }
 }
 
@@ -229,8 +251,8 @@ private struct SignInField: View {
         .textFieldStyle(.plain)
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.09)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.16), lineWidth: 1))
         .frame(maxWidth: 560)
         .autocorrectionDisabled()
     }
