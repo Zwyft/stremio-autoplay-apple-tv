@@ -1,0 +1,95 @@
+name: tvOS build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tvos-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show Xcode and tvOS SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'tvOS|macOS' || true
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          xcodegen generate
+
+      - name: Build unsigned tvOS app
+        run: |
+          set -euo pipefail
+          mkdir -p build dist
+          xcodebuild \
+            -project StremioAutoplayTV.xcodeproj \
+            -scheme StremioAutoplayTV \
+            -configuration Release \
+            -sdk appletvos \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build/xcodebuild.log
+
+      - name: Package unsigned app, tipa, Xcode project and readme
+        run: |
+          set -euo pipefail
+          APP="$(find build/DerivedData/Build/Products -maxdepth 3 -name 'StremioAutoplay.app' -type d | head -1)"
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::StremioAutoplay.app was not produced"
+            find build/DerivedData/Build/Products -maxdepth 3 -type d | head -40
+            exit 1
+          fi
+          echo "App bundle: $APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" dist/StremioAutoplay-tvOS-unsigned.app.zip
+          rm -rf dist/Payload
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/StremioAutoplay.app
+          (cd dist && zip -qry StremioAutoplay-tvOS-unsigned.tipa Payload)
+          rm -rf dist/Payload
+          zip -qry dist/StremioAutoplayTV-Xcode-project.zip StremioAutoplayTV.xcodeproj project.yml
+          cp README.md dist/README.md
+          (cd dist && shasum -a 256 StremioAutoplay-tvOS-unsigned.app.zip StremioAutoplay-tvOS-unsigned.tipa > SHA256SUMS.txt)
+          ls -lh dist
+          file "$APP/StremioAutoplay" || true
+
+      - name: Upload unsigned tvOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StremioAutoplay-tvOS-unsigned
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish release assets on a version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
