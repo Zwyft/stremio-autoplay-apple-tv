@@ -6,6 +6,12 @@ struct PlayRoute: Identifiable {
     let autoplay: Bool
 }
 
+private enum DetailFocus: Hashable {
+    case back
+    case play
+    case choose
+}
+
 struct DetailView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -17,6 +23,8 @@ struct DetailView: View {
     @State private var selectedVideo: MetaVideo?
     @State private var playRoute: PlayRoute?
     @State private var didAutoOpen = false
+    @Namespace private var focusScope
+    @FocusState private var focusedAction: DetailFocus?
 
     init(item: CatalogItem, autoPlay: Bool) {
         self.item = item
@@ -73,13 +81,19 @@ struct DetailView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Label("Back", systemImage: "chevron.left")
-                            .font(.system(size: 18, weight: .semibold))
+                    HStack {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Label("Back", systemImage: "chevron.left")
+                                .font(.system(size: 18, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .focused($focusedAction, equals: .back)
+                        Spacer()
                     }
-                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                    .focusSection()
 
                     HStack(alignment: .top, spacing: 36) {
                         RemoteImage(url: display.posterURL, contentMode: .fill)
@@ -118,17 +132,22 @@ struct DetailView: View {
                                     openStreams(autoplay: true)
                                 }
                                 .disabled(display.type == "series" && selectedVideo == nil)
+                                .focused($focusedAction, equals: .play)
+                                .prefersDefaultFocus(true, in: focusScope)
                                 SecondaryActionButton(title: "Choose stream", systemImage: "list.bullet") {
                                     openStreams(autoplay: false)
                                 }
+                                .focused($focusedAction, equals: .choose)
                             }
                             .padding(.top, 4)
+                            .focusSection()
                             Text("Play picks the best English stream for this Apple TV. Choose stream shows the full list.")
                                 .font(.system(size: 15))
                                 .foregroundStyle(.white.opacity(0.48))
                         }
                         .frame(maxWidth: 900, alignment: .leading)
                     }
+                    .focusSection()
 
                     if display.type == "series" {
                         Divider().overlay(Color.white.opacity(0.15))
@@ -147,6 +166,7 @@ struct DetailView: View {
                                     }
                                     .padding(.vertical, 6)
                                 }
+                                .focusSection()
                             }
                             if episodes.isEmpty {
                                 Text("No episodes were found for this season.")
@@ -169,6 +189,9 @@ struct DetailView: View {
                 .padding(.bottom, 60)
             }
         }
+        .focusScope(focusScope)
+        .defaultFocus($focusedAction, defaultFocusAction)
+        .onExitCommand { dismiss() }
         .task {
             let loaded = await model.loadDetails(for: item)
             details = loaded
@@ -195,6 +218,11 @@ struct DetailView: View {
             return "Play \(video.code)"
         }
         return "Play"
+    }
+
+    private var defaultFocusAction: DetailFocus? {
+        if display.type == "series" && selectedVideo == nil { return .back }
+        return .play
     }
 
     private func openStreams(autoplay: Bool) {

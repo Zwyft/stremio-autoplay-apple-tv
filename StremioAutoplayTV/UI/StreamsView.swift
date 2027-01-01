@@ -29,6 +29,7 @@ struct StreamsView: View {
                 streamList
             }
         }
+        .onExitCommand { dismiss() }
         .task {
             await load()
         }
@@ -90,6 +91,7 @@ struct StreamsView: View {
             .frame(width: 360, alignment: .leading)
             .padding(.leading, 42)
             .padding(.top, 34)
+            .focusSection()
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -178,6 +180,7 @@ struct StreamsView: View {
                 .padding(.top, 34)
                 .padding(.bottom, 60)
             }
+            .focusSection()
         }
     }
 

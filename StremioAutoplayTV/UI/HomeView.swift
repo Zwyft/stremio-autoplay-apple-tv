@@ -128,6 +128,7 @@ struct HeroView: View {
         }
         .frame(height: 470)
         .clipped()
+        .focusSection()
     }
 }
 
@@ -149,6 +150,8 @@ struct CatalogRow: View {
                 .padding(.horizontal, 50)
                 .padding(.vertical, 10)
             }
+            .scrollClipDisabled()
+            .focusSection()
         }
     }
 }
@@ -210,6 +213,8 @@ struct ContinueWatchingRow: View {
                 .padding(.horizontal, 50)
                 .padding(.vertical, 10)
             }
+            .scrollClipDisabled()
+            .focusSection()
         }
     }
 }
@@ -322,6 +327,7 @@ struct LibraryView: View {
                                 }
                             }
                         }
+                        .focusSection()
                     }
                     .padding(.horizontal, 50)
                     .padding(.top, 12)

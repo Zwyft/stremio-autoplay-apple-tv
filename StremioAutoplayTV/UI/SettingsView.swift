@@ -109,7 +109,7 @@ struct SettingsView: View {
 
                 settingsCard(title: "About") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Stremio Autoplay for Apple TV, version 0.1.0")
+                        Text("Stremio Autoplay for Apple TV, version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.2")")
                             .font(.system(size: 20, weight: .semibold))
                         Text("Unsigned build for a jailbroken Apple TV HD. GPL-3.0. Independent project, not affiliated with Stremio.")
                             .font(.system(size: 17))

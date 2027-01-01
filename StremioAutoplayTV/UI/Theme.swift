@@ -27,9 +27,9 @@ struct FocusableCard<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .scaleEffect(isFocused ? 1.05 : 1.0)
-        .shadow(color: isFocused ? Color.appPurple.opacity(0.7) : Color.black.opacity(0.25), radius: isFocused ? 18 : 8, x: 0, y: 8)
-        .animation(.easeOut(duration: 0.14), value: isFocused)
+        .scaleEffect(isFocused ? 1.055 : 1.0)
+        .shadow(color: isFocused ? Color.appPurple.opacity(0.55) : Color.black.opacity(0.25), radius: isFocused ? 14 : 7, x: 0, y: 8)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isFocused)
     }
 }
 
@@ -104,6 +104,8 @@ struct TopBar: View {
         .padding(.horizontal, 48)
         .padding(.top, 26)
         .padding(.bottom, 12)
+        .frame(maxWidth: .infinity)
+        .focusSection()
     }
 }
 
@@ -129,7 +131,7 @@ struct TopTabButton: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isFocused ? 1.04 : 1.0)
-        .animation(.easeOut(duration: 0.12), value: isFocused)
+        .animation(.spring(response: 0.26, dampingFraction: 0.84), value: isFocused)
     }
 }
 

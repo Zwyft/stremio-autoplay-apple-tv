@@ -201,8 +201,9 @@ final class AppModel: ObservableObject {
             group.addTask {
                 do {
                     let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top", timeout: 20)
-                    guard !movies.isEmpty else { return (nil, false) }
-                    return (HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: movies), false)
+                    let limited = Array(movies.prefix(40))
+                    guard !limited.isEmpty else { return (nil, false) }
+                    return (HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: limited), false)
                 } catch {
                     return (nil, true)
                 }
@@ -210,8 +211,9 @@ final class AppModel: ObservableObject {
             group.addTask {
                 do {
                     let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top", timeout: 20)
-                    guard !series.isEmpty else { return (nil, false) }
-                    return (HomeRow(id: "cinemeta-series", title: "Popular Series", items: series), false)
+                    let limited = Array(series.prefix(40))
+                    guard !limited.isEmpty else { return (nil, false) }
+                    return (HomeRow(id: "cinemeta-series", title: "Popular Series", items: limited), false)
                 } catch {
                     return (nil, true)
                 }
@@ -246,7 +248,8 @@ final class AppModel: ObservableObject {
                             guard let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id, timeout: 15), !items.isEmpty else {
                                 return nil
                             }
-                            return HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: items)
+                            let limited = Array(items.prefix(40))
+                            return HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: limited)
                         }
                     }
                     for await row in group {

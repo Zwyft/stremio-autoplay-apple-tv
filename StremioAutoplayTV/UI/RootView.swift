@@ -3,6 +3,7 @@ import SwiftUI
 enum AppTab: String, CaseIterable, Identifiable {
     case home = "Home"
     case library = "Library"
+    case search = "Search"
     case live = "Live TV"
     case sports = "Sports"
     case settings = "Settings"
@@ -48,6 +49,8 @@ struct MainTabsView: View {
                     HomeView()
                 case .library:
                     LibraryView()
+                case .search:
+                    SearchView()
                 case .live:
                     LiveView(isSports: false)
                 case .sports:
