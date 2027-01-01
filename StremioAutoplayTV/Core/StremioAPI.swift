@@ -13,8 +13,8 @@ enum StremioError: LocalizedError {
 struct StremioAPI {
     static let apiBase = "https://api.strem.io"
 
-    private static func requestJSON(_ url: URL, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
-        var request = URLRequest(url: url, timeoutInterval: 30)
+    private static func requestJSON(_ url: URL, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 30) async throws -> [String: Any] {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
@@ -140,14 +140,14 @@ struct StremioAPI {
 
     // MARK: Catalogs and metadata
 
-    static func fetchCatalog(addon: Addon, type: String, catalogId: String, search: String? = nil) async throws -> [CatalogItem] {
+    static func fetchCatalog(addon: Addon, type: String, catalogId: String, search: String? = nil, timeout: TimeInterval = 30) async throws -> [CatalogItem] {
         var path = "catalog/\(encoded(type))/\(encoded(catalogId))"
         if let search = search?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
             path += "/search=\(encoded(search))"
         }
         path += ".json"
         guard let url = addon.requestURL(path: path) else { throw StremioError.message("Bad addon address.") }
-        let object = try await requestJSON(url)
+        let object = try await requestJSON(url, timeout: timeout)
         let rawMetas = object["metas"] as? [Any] ?? []
         return rawMetas.compactMap { raw in
             guard let dict = raw as? [String: Any] else { return nil }

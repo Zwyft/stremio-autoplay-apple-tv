@@ -49,7 +49,6 @@ final class AppModel: ObservableObject {
         guard !didStart else { return }
         didStart = true
         isBootstrapping = true
-        defer { isBootstrapping = false }
 
         if let key = authKey {
             do {
@@ -57,16 +56,19 @@ final class AppModel: ObservableObject {
                 user = loadedUser
                 persistUser(loadedUser)
                 await loadAddons()
-                await loadLibrary()
+                isBootstrapping = false
+                Task { [weak self] in await self?.loadLibrary() }
                 await loadHome()
             } catch {
                 clearAccount()
                 guestMode = false
                 addons = Addon.defaults
                 errorMessage = "This sign-in has ended. Sign in again."
+                isBootstrapping = false
             }
         } else {
             addons = Addon.defaults
+            isBootstrapping = false
             if guestMode {
                 await loadHome()
             }
@@ -114,8 +116,10 @@ final class AppModel: ObservableObject {
         defaults.set(key, forKey: "authKey")
         defaults.set(false, forKey: "guestMode")
         persistUser(loadedUser)
+        isBootstrapping = true
         await loadAddons()
-        await loadLibrary()
+        isBootstrapping = false
+        Task { [weak self] in await self?.loadLibrary() }
         await loadHome()
     }
 
@@ -184,51 +188,83 @@ final class AppModel: ObservableObject {
     // MARK: Home
 
     func loadHome() async {
+        if isLoadingHome { return }
         isLoadingHome = true
         homeMessage = nil
+        homeRows = []
         defer { isLoadingHome = false }
 
-        var rows: [HomeRow] = []
         var failures = 0
-        do {
-            let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top")
-            if !movies.isEmpty {
-                rows.append(HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: movies))
+
+        // Load the two Cinemeta rows in parallel and show each one as soon as it arrives.
+        await withTaskGroup(of: (HomeRow?, Bool).self) { group in
+            group.addTask {
+                do {
+                    let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top", timeout: 20)
+                    guard !movies.isEmpty else { return (nil, false) }
+                    return (HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: movies), false)
+                } catch {
+                    return (nil, true)
+                }
             }
-        } catch {
-            failures += 1
-        }
-        do {
-            let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top")
-            if !series.isEmpty {
-                rows.append(HomeRow(id: "cinemeta-series", title: "Popular Series", items: series))
+            group.addTask {
+                do {
+                    let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top", timeout: 20)
+                    guard !series.isEmpty else { return (nil, false) }
+                    return (HomeRow(id: "cinemeta-series", title: "Popular Series", items: series), false)
+                } catch {
+                    return (nil, true)
+                }
             }
-        } catch {
-            failures += 1
+            for await (row, failed) in group {
+                if let row = row {
+                    homeRows.append(row)
+                }
+                if failed {
+                    failures += 1
+                }
+            }
         }
 
-        // Rows from the addons loaded from the Stremio account.
+        // Load a few account addon rows in parallel and append them as they finish.
         if isSignedIn {
-            var extraRows = 0
-            for addon in addons where addon.id != Addon.cinemeta.id && extraRows < 4 {
+            var candidates: [(addon: Addon, catalog: AddonCatalog)] = []
+            for addon in addons where addon.id != Addon.cinemeta.id {
                 for catalog in addon.catalogs where catalog.type == "movie" || catalog.type == "series" {
-                    if let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id), !items.isEmpty {
-                        rows.append(HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: items))
+                    candidates.append((addon, catalog))
+                    if candidates.count >= 8 { break }
+                }
+                if candidates.count >= 8 { break }
+            }
+            if !candidates.isEmpty {
+                var extraRows = 0
+                await withTaskGroup(of: HomeRow?.self) { group in
+                    for candidate in candidates {
+                        let addon = candidate.addon
+                        let catalog = candidate.catalog
+                        group.addTask {
+                            guard let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id, timeout: 15), !items.isEmpty else {
+                                return nil
+                            }
+                            return HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: items)
+                        }
+                    }
+                    for await row in group {
+                        guard let row = row, extraRows < 4 else { continue }
+                        homeRows.append(row)
                         extraRows += 1
-                        if extraRows >= 4 { break }
+                        if extraRows >= 4 { group.cancelAll() }
                     }
                 }
             }
         }
 
-        if rows.isEmpty {
+        if homeRows.isEmpty {
             if failures > 0 {
                 homeMessage = "Could not load the catalogs. Check the internet connection and try again."
             } else {
                 homeMessage = "No catalogs are available."
             }
-        } else {
-            homeRows = rows
         }
     }
 
