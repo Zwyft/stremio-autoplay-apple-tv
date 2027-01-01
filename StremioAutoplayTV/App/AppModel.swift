@@ -1,0 +1,380 @@
+import SwiftUI
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var authKey: String?
+    @Published var user: StremioUser?
+    @Published var addons: [Addon] = Addon.defaults
+    @Published var library: [LibraryItem] = []
+    @Published var homeRows: [HomeRow] = []
+
+    @Published var liveChannels: [LiveChannel] = []
+    @Published var sportsChannels: [LiveChannel] = []
+    @Published var tvGuide: TVGuide = .empty
+    @Published var sportsGuide: TVGuide = .empty
+    @Published var liveCountry: String = "us"
+    @Published var guideLoading = false
+    @Published var sportsGuideLoading = false
+
+    @Published var isBootstrapping = true
+    @Published var isAuthenticating = false
+    @Published var isLoadingHome = false
+    @Published var isLoadingLibrary = false
+    @Published var isLoadingLive = false
+    @Published var isLoadingSports = false
+    @Published var guestMode = false
+    @Published var errorMessage: String?
+    @Published var homeMessage: String?
+
+    private var didStart = false
+
+    var isSignedIn: Bool { authKey != nil && user != nil }
+    var canEnterApp: Bool { isSignedIn || guestMode }
+    var accountLabel: String { user?.email ?? (guestMode ? "Guest" : "") }
+    var canSignOut: Bool { authKey != nil || guestMode }
+
+    init() {
+        let defaults = UserDefaults.standard
+        authKey = defaults.string(forKey: "authKey")
+        if let email = defaults.string(forKey: "userEmail"), !email.isEmpty {
+            user = StremioUser(id: defaults.string(forKey: "userId") ?? "", email: email)
+        }
+        guestMode = defaults.bool(forKey: "guestMode")
+        liveCountry = defaults.string(forKey: "liveCountry") ?? "us"
+    }
+
+    // MARK: Startup and account
+
+    func start() async {
+        guard !didStart else { return }
+        didStart = true
+        isBootstrapping = true
+        defer { isBootstrapping = false }
+
+        if let key = authKey {
+            do {
+                let loadedUser = try await StremioAPI.getUser(authKey: key)
+                user = loadedUser
+                persistUser(loadedUser)
+                await loadAddons()
+                await loadLibrary()
+                await loadHome()
+            } catch {
+                clearAccount()
+                guestMode = false
+                addons = Addon.defaults
+                errorMessage = "This sign-in has ended. Sign in again."
+            }
+        } else {
+            addons = Addon.defaults
+            if guestMode {
+                await loadHome()
+            }
+        }
+    }
+
+    func skipSignIn() {
+        guestMode = true
+        UserDefaults.standard.set(true, forKey: "guestMode")
+        authKey = nil
+        user = nil
+        addons = Addon.defaults
+        Task { await loadHome() }
+    }
+
+    func signIn(email: String, password: String) async {
+        isAuthenticating = true
+        errorMessage = nil
+        defer { isAuthenticating = false }
+        do {
+            let result = try await StremioAPI.login(email: email, password: password)
+            await acceptAccount(authKey: result.authKey, user: result.user)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func signIn(token: String) async {
+        isAuthenticating = true
+        errorMessage = nil
+        defer { isAuthenticating = false }
+        do {
+            let loadedUser = try await StremioAPI.getUser(authKey: token)
+            await acceptAccount(authKey: token, user: loadedUser)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func acceptAccount(authKey key: String, user loadedUser: StremioUser) async {
+        authKey = key
+        user = loadedUser
+        guestMode = false
+        let defaults = UserDefaults.standard
+        defaults.set(key, forKey: "authKey")
+        defaults.set(false, forKey: "guestMode")
+        persistUser(loadedUser)
+        await loadAddons()
+        await loadLibrary()
+        await loadHome()
+    }
+
+    private func persistUser(_ loadedUser: StremioUser) {
+        let defaults = UserDefaults.standard
+        defaults.set(loadedUser.email, forKey: "userEmail")
+        defaults.set(loadedUser.id, forKey: "userId")
+    }
+
+    private func clearAccount() {
+        authKey = nil
+        user = nil
+        library = []
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "authKey")
+        defaults.removeObject(forKey: "userEmail")
+        defaults.removeObject(forKey: "userId")
+        addons = Addon.defaults
+    }
+
+    func signOut() {
+        if let key = authKey {
+            Task {
+                _ = try? await StremioAPI.postPublic("/api/logout", body: ["authKey": key])
+            }
+        }
+        clearAccount()
+        guestMode = false
+        UserDefaults.standard.set(false, forKey: "guestMode")
+        homeRows = []
+        errorMessage = nil
+    }
+
+    func showSignIn() {
+        guestMode = false
+        UserDefaults.standard.set(false, forKey: "guestMode")
+        authKey = nil
+        user = nil
+        library = []
+        addons = Addon.defaults
+        errorMessage = nil
+    }
+
+    // MARK: Addons
+
+    func loadAddons() async {
+        guard let key = authKey else {
+            addons = Addon.defaults
+            return
+        }
+        do {
+            var loaded = try await StremioAPI.getAddons(authKey: key)
+            if loaded.isEmpty {
+                addons = Addon.defaults
+                return
+            }
+            if !loaded.contains(where: { $0.supports(resource: "subtitles", type: "movie") }) {
+                loaded.append(Addon.openSubtitles)
+            }
+            addons = loaded
+        } catch {
+            addons = Addon.defaults
+        }
+    }
+
+    // MARK: Home
+
+    func loadHome() async {
+        isLoadingHome = true
+        homeMessage = nil
+        defer { isLoadingHome = false }
+
+        var rows: [HomeRow] = []
+        var failures = 0
+        do {
+            let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top")
+            if !movies.isEmpty {
+                rows.append(HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: movies))
+            }
+        } catch {
+            failures += 1
+        }
+        do {
+            let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top")
+            if !series.isEmpty {
+                rows.append(HomeRow(id: "cinemeta-series", title: "Popular Series", items: series))
+            }
+        } catch {
+            failures += 1
+        }
+
+        // Rows from the addons loaded from the Stremio account.
+        if isSignedIn {
+            var extraRows = 0
+            for addon in addons where addon.id != Addon.cinemeta.id && extraRows < 4 {
+                for catalog in addon.catalogs where catalog.type == "movie" || catalog.type == "series" {
+                    if let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id), !items.isEmpty {
+                        rows.append(HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: items))
+                        extraRows += 1
+                        if extraRows >= 4 { break }
+                    }
+                }
+            }
+        }
+
+        if rows.isEmpty {
+            if failures > 0 {
+                homeMessage = "Could not load the catalogs. Check the internet connection and try again."
+            } else {
+                homeMessage = "No catalogs are available."
+            }
+        } else {
+            homeRows = rows
+        }
+    }
+
+    // MARK: Library
+
+    func loadLibrary() async {
+        guard let key = authKey else {
+            library = []
+            return
+        }
+        isLoadingLibrary = true
+        defer { isLoadingLibrary = false }
+        do {
+            library = try await StremioAPI.getLibrary(authKey: key)
+        } catch {
+            errorMessage = "Could not load your library: \(error.localizedDescription)"
+        }
+    }
+
+    func loadDetails(for item: CatalogItem) async -> CatalogItem {
+        if item.type == "movie" && !item.videos.isEmpty { return item }
+        if item.type == "series" || item.videos.isEmpty {
+            if let full = try? await StremioAPI.fetchMeta(type: item.type, id: item.id) {
+                // Keep catalog art if the metadata has none.
+                return full
+            }
+        }
+        return item
+    }
+
+    // MARK: Live TV and Sports
+
+    func setLiveCountry(_ code: String) {
+        guard liveCountry != code else { return }
+        liveCountry = code
+        UserDefaults.standard.set(code, forKey: "liveCountry")
+        liveChannels = []
+        tvGuide = .empty
+        Task { await loadLive(force: true) }
+    }
+
+    func loadLive(force: Bool = false) async {
+        if !force && !liveChannels.isEmpty { return }
+        let code = liveCountry
+        isLoadingLive = true
+        defer { isLoadingLive = false }
+        do {
+            let playlist = try await IPTVService.fetchPlaylist(url: IPTVService.playlistURL(country: code))
+            guard code == liveCountry else { return }
+            liveChannels = playlist.channels
+            guideLoading = true
+            Task { [weak self] in
+                let guide = await IPTVService.fetchGuide(epgURLs: playlist.epgURLs, channels: playlist.channels)
+                guard let self = self, code == self.liveCountry else { return }
+                self.tvGuide = guide
+                self.guideLoading = false
+            }
+        } catch {
+            if code == liveCountry {
+                errorMessage = "Could not load Live TV: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func loadSports(force: Bool = false) async {
+        if !force && !sportsChannels.isEmpty { return }
+        isLoadingSports = true
+        defer { isLoadingSports = false }
+        do {
+            let playlist = try await IPTVService.fetchPlaylist(url: IPTVService.sportsPlaylistURL)
+            let filtered = IPTVService.filterSportsChannels(playlist.channels)
+            sportsChannels = filtered
+            sportsGuideLoading = true
+            Task { [weak self] in
+                let guide = await IPTVService.fetchGuide(epgURLs: playlist.epgURLs, channels: filtered)
+                guard let self = self else { return }
+                self.sportsGuide = guide
+                self.sportsGuideLoading = false
+            }
+        } catch {
+            errorMessage = "Could not load Sports: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Playback requests
+
+    func makePlayRequest(for item: CatalogItem, video: MetaVideo? = nil) -> PlayRequest {
+        if item.type == "series" {
+            let chosen = video ?? item.videos.first(where: { ($0.season ?? 0) > 0 }) ?? item.videos.first
+            var videoId = item.id
+            var label: String?
+            if let chosen = chosen {
+                if chosen.id.contains(":") {
+                    videoId = chosen.id
+                } else if let season = chosen.season, let episode = chosen.episode {
+                    videoId = "\(item.id):\(season):\(episode)"
+                } else {
+                    videoId = chosen.id
+                }
+                label = chosen.code
+            }
+            return PlayRequest(
+                type: "series",
+                metaId: item.id,
+                videoId: videoId,
+                title: item.name,
+                episodeLabel: label,
+                runtimeMinutes: 45,
+                poster: item.poster,
+                background: item.background
+            )
+        }
+        return PlayRequest(
+            type: "movie",
+            metaId: item.id,
+            videoId: item.id,
+            title: item.name,
+            episodeLabel: nil,
+            runtimeMinutes: AppFormat.minutes(from: item.runtime) ?? 110,
+            poster: item.poster,
+            background: item.background
+        )
+    }
+
+    func rankedStreams(for request: PlayRequest) async -> [RankedStream] {
+        let streams = await StremioAPI.fetchStreams(type: request.type, id: request.videoId, addons: addons)
+        return StreamPicker.rank(streams: streams, runtimeMinutes: request.runtimeMinutes)
+    }
+
+    func subtitleTracks(for request: PlayRequest, stream: StreamSource) async -> [SubtitleTrack] {
+        var tracks: [SubtitleTrack] = []
+        var seen = Set<String>()
+        for track in stream.subtitles {
+            let lang = track.lang.lowercased()
+            let label = track.label.lowercased()
+            let isEnglish = lang.hasPrefix("en") || lang == "eng" || label.contains("english")
+            if isEnglish && !seen.contains(track.url.absoluteString) {
+                seen.insert(track.url.absoluteString)
+                tracks.append(track)
+            }
+        }
+        let remote = await StremioAPI.fetchEnglishSubtitles(type: request.type, id: request.videoId, addons: addons)
+        for track in remote where !seen.contains(track.url.absoluteString) {
+            seen.insert(track.url.absoluteString)
+            tracks.append(track)
+        }
+        return tracks
+    }
+}
