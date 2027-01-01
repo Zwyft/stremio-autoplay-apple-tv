@@ -91,7 +91,7 @@ xcodebuild \
   build
 ```
 
-The workflow also compiles and runs `Tests/StreamPickerTests.swift` with `swiftc` before the app build. The test checks CAM, TS, TELESYNC, non-English, 4K, AV1, Dolby Vision-only and torrent-only rejection, and checks that the best direct 1080p English stream is picked.
+The workflow also compiles and runs `Tests/main.swift` with `swiftc` before the app build. The test checks CAM, TS, TELESYNC, non-English, 4K, AV1, Dolby Vision-only and torrent-only rejection, and checks that the best direct 1080p English stream is picked.
 
 ## Project layout
 

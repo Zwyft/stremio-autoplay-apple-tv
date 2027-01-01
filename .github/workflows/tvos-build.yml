@@ -44,7 +44,7 @@ jobs:
           swiftc \
             StremioAutoplayTV/Core/Models.swift \
             StremioAutoplayTV/Core/StreamPicker.swift \
-            Tests/StreamPickerTests.swift \
+            Tests/main.swift \
             -o build/picker-tests
           ./build/picker-tests
 
