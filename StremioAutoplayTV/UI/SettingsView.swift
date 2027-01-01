@@ -82,7 +82,7 @@ struct SettingsView: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.75))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 180, maximum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
-                            ForEach(IPTVService.countries, id: \.code) { country in
+                            ForEach(IPTVService.countries) { country in
                                 CountryButton(name: country.name, selected: model.liveCountry == country.code) {
                                     model.setLiveCountry(country.code)
                                 }

@@ -30,9 +30,10 @@ jobs:
       - name: Install XcodeGen
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
+          mkdir -p build/tools
+          curl -fsSL -o build/tools/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q build/tools/xcodegen.zip -d build/tools
+          sudo bash build/tools/xcodegen/install.sh /usr/local
           xcodegen --version
 
       - name: Generate Xcode project

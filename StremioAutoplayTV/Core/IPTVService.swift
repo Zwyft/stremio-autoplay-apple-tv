@@ -6,18 +6,24 @@ struct M3UPlaylist {
     let epgURLs: [URL]
 }
 
+struct IPTVCountry: Identifiable, Equatable {
+    let code: String
+    let name: String
+    var id: String { code }
+}
+
 enum IPTVService {
     static let playlistBase = "https://iptv-org.github.io/iptv"
 
-    static let countries: [(code: String, name: String)] = [
-        ("us", "United States"),
-        ("uk", "United Kingdom"),
-        ("ca", "Canada"),
-        ("au", "Australia"),
-        ("ie", "Ireland"),
-        ("nz", "New Zealand"),
-        ("za", "South Africa"),
-        ("sg", "Singapore")
+    static let countries: [IPTVCountry] = [
+        IPTVCountry(code: "us", name: "United States"),
+        IPTVCountry(code: "uk", name: "United Kingdom"),
+        IPTVCountry(code: "ca", name: "Canada"),
+        IPTVCountry(code: "au", name: "Australia"),
+        IPTVCountry(code: "ie", name: "Ireland"),
+        IPTVCountry(code: "nz", name: "New Zealand"),
+        IPTVCountry(code: "za", name: "South Africa"),
+        IPTVCountry(code: "sg", name: "Singapore")
     ]
 
     static func countryName(_ code: String) -> String {
