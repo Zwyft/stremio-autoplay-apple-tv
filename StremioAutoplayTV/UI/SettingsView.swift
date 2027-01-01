@@ -76,7 +76,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selected: SettingsCategory = .playback
+    @State private var reloadingAddons = false
     @FocusState private var focusedCategory: SettingsCategory?
+    @FocusState private var panelEntry: Bool
+    @FocusState private var closeFocused: Bool
     @Namespace private var highlightNamespace
     @Namespace private var categoryScope
 
@@ -117,6 +120,25 @@ struct SettingsView: View {
         }
     }
 
+    private func select(_ category: SettingsCategory) {
+        guard selected != category else { return }
+        withAnimation(.focus) {
+            selected = category
+        }
+    }
+
+    /// OK on a left category moves focus into its panel, so the remote never stops on a dead row.
+    private func enterPanel() {
+        let target = selected
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if target == .about {
+                closeFocused = true
+            } else {
+                panelEntry = true
+            }
+        }
+    }
+
     // MARK: - Left category rail
 
     private var sidebar: some View {
@@ -147,6 +169,10 @@ struct SettingsView: View {
                                     selected: selected == category,
                                     focusBinding: $focusedCategory,
                                     highlightNamespace: highlightNamespace,
+                                    onSelect: {
+                                        select(category)
+                                        enterPanel()
+                                    },
                                     defaultFocusNamespace: category == .playback ? categoryScope : nil
                                 )
                             }
@@ -158,8 +184,8 @@ struct SettingsView: View {
 
             Spacer(minLength: 12)
 
-            Text("Use Up and Down to choose. Press Right to open. Press Menu to close.")
-                .font(.system(size: 14, weight: .medium))
+            Text("Up / Down: choose  ·  Right or OK: open  ·  Menu: close")
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.38))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 6)
@@ -184,7 +210,7 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 10)
-                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
+                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10, focusBinding: $closeFocused) {
                     Label("Close", systemImage: "xmark")
                         .font(.system(size: 17, weight: .semibold))
                 } action: {
@@ -231,11 +257,15 @@ struct SettingsView: View {
     private var playbackPage: some View {
         VStack(alignment: .leading, spacing: 12) {
             groupTitle("Best stream")
-            SettingsInfoRow(
+            SettingsToggleRow(
                 icon: "play.circle.fill",
                 title: "Play the best stream automatically",
-                detail: "The Play button picks the best direct stream for this Apple TV."
-            )
+                detail: model.autoPlayBestStream ? "Play picks the best direct stream for this Apple TV and starts it." : "Play opens the stream list so you can pick a stream yourself.",
+                isOn: model.autoPlayBestStream,
+                focusBinding: $panelEntry
+            ) {
+                model.setAutoPlayBestStream(!model.autoPlayBestStream)
+            }
             SettingsInfoRow(
                 icon: "captions.bubble.fill",
                 title: "English only",
@@ -283,7 +313,11 @@ struct SettingsView: View {
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 330), spacing: 12)], alignment: .leading, spacing: 12) {
                 ForEach(IPTVService.countries) { country in
-                    CountryButton(name: country.name, selected: model.liveCountry == country.code) {
+                    CountryButton(
+                        name: country.name,
+                        selected: model.liveCountry == country.code,
+                        focusBinding: country.code == IPTVService.countries.first?.code ? $panelEntry : nil
+                    ) {
                         model.setLiveCountry(country.code)
                     }
                 }
@@ -301,7 +335,24 @@ struct SettingsView: View {
 
     private var addonsPage: some View {
         VStack(alignment: .leading, spacing: 14) {
+            groupTitle("Addons")
+            SettingsActionRow(
+                title: "Reload addons",
+                detail: reloadingAddons ? "Fetching your addon list…" : (model.isSignedIn ? "Fetch your addon list from your Stremio account." : "Guest mode keeps the default Cinemeta, Torrentio and OpenSubtitles addons."),
+                icon: "arrow.clockwise",
+                style: .primary,
+                focusBinding: $panelEntry
+            ) {
+                guard !reloadingAddons else { return }
+                reloadingAddons = true
+                Task {
+                    await model.loadAddons()
+                    reloadingAddons = false
+                }
+            }
+
             groupTitle("Loaded addons")
+                .padding(.top, 4)
             if model.addons.isEmpty {
                 SettingsInfoRow(
                     icon: "square.grid.2x2",
@@ -331,12 +382,13 @@ struct SettingsView: View {
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 8)
-                            Text("On")
-                                .font(.system(size: 13, weight: .heavy))
-                                .foregroundStyle(Color.appInk)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Capsule().fill(Color.appGold))
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("Active")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                            .foregroundStyle(Color.appGold)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 13)
@@ -402,7 +454,8 @@ struct SettingsView: View {
                     title: "Log out",
                     detail: "Sign this Apple TV out of your Stremio account.",
                     icon: "rectangle.portrait.and.arrow.right",
-                    style: .danger
+                    style: .danger,
+                    focusBinding: $panelEntry
                 ) {
                     model.signOut()
                     dismiss()
@@ -412,7 +465,8 @@ struct SettingsView: View {
                     title: "Sign in",
                     detail: "Sign in to sync your library and addons from your Stremio account.",
                     icon: "person.fill",
-                    style: .primary
+                    style: .primary,
+                    focusBinding: $panelEntry
                 ) {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -504,6 +558,7 @@ struct SettingsCategoryRow: View {
     let selected: Bool
     let focusBinding: FocusState<SettingsCategory?>.Binding
     let highlightNamespace: Namespace.ID
+    let onSelect: () -> Void
     var defaultFocusNamespace: Namespace.ID? = nil
 
     var body: some View {
@@ -517,7 +572,7 @@ struct SettingsCategoryRow: View {
     }
 
     private var button: some View {
-        Button(action: {}) {
+        Button(action: onSelect) {
             FocusReader { focused in
                 HStack(spacing: 14) {
                     ZStack {
@@ -618,6 +673,84 @@ struct SettingsInfoRow: View {
     }
 }
 
+struct SettingsToggleRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let isOn: Bool
+    var focusBinding: FocusState<Bool>.Binding? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Group {
+            if let focusBinding = focusBinding {
+                button.focused(focusBinding)
+            } else {
+                button
+            }
+        }
+    }
+
+    private var button: some View {
+        Button(action: action) {
+            FocusReader { focused in
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.appPurple.opacity(0.30))
+                        Image(systemName: icon)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Color.appPurpleLight)
+                    }
+                    .frame(width: 38, height: 38)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text(detail)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.white.opacity(focused ? 0.86 : 0.54))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 10)
+                    ZStack(alignment: isOn ? .trailing : .leading) {
+                        Capsule()
+                            .fill(isOn ? Color.appPurple : Color.white.opacity(0.18))
+                            .frame(width: 58, height: 32)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 24, height: 24)
+                            .padding(4)
+                            .shadow(color: .black.opacity(0.30), radius: 2, x: 0, y: 1)
+                    }
+                    .frame(width: 58, height: 32)
+                    .animation(.focus, value: isOn)
+                    Text(isOn ? "On" : "Off")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(isOn ? Color.appGold : Color.white.opacity(0.55))
+                        .frame(width: 30, alignment: .trailing)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(focused ? Color.appPurple.opacity(0.60) : Color.white.opacity(0.055))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.07), lineWidth: focused ? 2.5 : 1)
+                )
+                .scaleEffect(focused ? 1.012 : 1.0)
+                .animation(.focus, value: focused)
+            }
+        }
+        .buttonStyle(.selfFocus)
+    }
+}
+
 struct SettingsActionRow: View {
     enum Style {
         case primary
@@ -628,9 +761,20 @@ struct SettingsActionRow: View {
     let detail: String
     let icon: String
     let style: Style
+    var focusBinding: FocusState<Bool>.Binding? = nil
     let action: () -> Void
 
     var body: some View {
+        Group {
+            if let focusBinding = focusBinding {
+                button.focused(focusBinding)
+            } else {
+                button
+            }
+        }
+    }
+
+    private var button: some View {
         Button(action: action) {
             FocusReader { focused in
                 HStack(spacing: 14) {
@@ -689,9 +833,20 @@ struct SettingsActionRow: View {
 struct CountryButton: View {
     let name: String
     let selected: Bool
+    var focusBinding: FocusState<Bool>.Binding? = nil
     let action: () -> Void
 
     var body: some View {
+        Group {
+            if let focusBinding = focusBinding {
+                button.focused(focusBinding)
+            } else {
+                button
+            }
+        }
+    }
+
+    private var button: some View {
         Button(action: action) {
             FocusReader { focused in
                 HStack(spacing: 11) {

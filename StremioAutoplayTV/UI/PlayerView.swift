@@ -189,7 +189,7 @@ struct PlayerView: View {
                         .disabled(loadingSubtitles)
                     }
                 }
-                .padding(.horizontal, 38)
+                .padding(.horizontal, 52)
                 .padding(.top, 26)
 
                 if let message = controller.subtitleMessage {

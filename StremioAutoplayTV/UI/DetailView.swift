@@ -235,7 +235,7 @@ struct DetailView: View {
             }
         }
         .fullScreenCover(item: $playRoute) { route in
-            StreamsView(request: route.request, autoplay: route.autoplay)
+            StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream)
         }
     }
 

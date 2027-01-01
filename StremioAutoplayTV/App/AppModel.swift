@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     @Published var guestMode = false
     @Published var errorMessage: String?
     @Published var homeMessage: String?
+    @Published var autoPlayBestStream = true
 
     private var didStart = false
     private var liveEPGURLs: [URL] = []
@@ -43,6 +44,9 @@ final class AppModel: ObservableObject {
         }
         guestMode = defaults.bool(forKey: "guestMode")
         liveCountry = defaults.string(forKey: "liveCountry") ?? "us"
+        if defaults.object(forKey: "autoPlayBestStream") != nil {
+            autoPlayBestStream = defaults.bool(forKey: "autoPlayBestStream")
+        }
     }
 
     // MARK: Startup and account
@@ -392,6 +396,11 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: Playback requests
+
+    func setAutoPlayBestStream(_ enabled: Bool) {
+        autoPlayBestStream = enabled
+        UserDefaults.standard.set(enabled, forKey: "autoPlayBestStream")
+    }
 
     func makePlayRequest(for item: CatalogItem, video: MetaVideo? = nil) -> PlayRequest {
         if item.type == "series" {
