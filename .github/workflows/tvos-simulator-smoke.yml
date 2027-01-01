@@ -48,7 +48,7 @@ jobs:
           APP="$(find build/DerivedData/Build/Products -maxdepth 3 -name 'StremioAutoplay.app' -type d | head -1)"
           echo "App bundle: $APP"
           xcrun simctl install "$UDID" "$APP"
-          xcrun simctl launch "$UDID" app.stremioorigin.appletv || echo "launch command failed"
+          xcrun simctl launch "$UDID" app.stremioorigin.appletv -guestMode YES || echo "launch command failed"
           sleep 8
           xcrun simctl io "$UDID" screenshot artifacts/home.png || true
           echo '--- process check ---'
@@ -56,8 +56,7 @@ jobs:
           echo '--- recent app logs ---'
           xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "StremioAutoplay" OR eventMessage CONTAINS "app.stremioorigin.appletv"' 2>/dev/null | tail -100 || true
           echo '--- crash reports ---'
-          find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" -maxdepth 2 -type f 2>/dev/null | tail -20 || true
-          find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" -maxdepth 2 -type f \( -name '*Stremio*' -o -name '*.ips' \) 2>/dev/null | while read -r f; do echo "=== $f ==="; cp "$f" "artifacts/$(basename "$f")" 2>/dev/null || true; head -80 "$f" 2>/dev/null || true; done
+          find "$HOME/Library/Logs/DiagnosticReports" "$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Logs/CrashReporter" -maxdepth 2 -type f -iname '*Stremio*' 2>/dev/null | while read -r f; do echo "=== $f ==="; cp "$f" "artifacts/$(basename "$f")" 2>/dev/null || true; head -100 "$f" 2>/dev/null || true; done
 
       - name: Upload simulator artifacts
         if: always()
