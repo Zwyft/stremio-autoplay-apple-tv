@@ -47,7 +47,13 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           APP="$(find build/DerivedData/Build/Products -maxdepth 3 -name 'StremioAutoplay.app' -type d | head -1)"
           echo "App bundle: $APP"
+          echo '--- icon keys in Info.plist ---'
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundleIcons|CFBundlePrimaryIcon|CFBundleIconName|CFBundleIconFiles' -A 6 || true
+          echo '--- icon renditions in Assets.car ---'
+          xcrun --find assetutil >/dev/null 2>&1 && xcrun assetutil --info "$APP/Assets.car" 2>/dev/null | grep -E 'AppIcon|BrandAssets|RenditionName|Name' | head -25 || true
           xcrun simctl install "$UDID" "$APP"
+          sleep 2
+          xcrun simctl io "$UDID" screenshot artifacts/springboard.png || true
           xcrun simctl launch "$UDID" app.stremioorigin.appletv -guestMode YES || echo "launch command failed"
           sleep 8
           xcrun simctl io "$UDID" screenshot artifacts/home.png || true

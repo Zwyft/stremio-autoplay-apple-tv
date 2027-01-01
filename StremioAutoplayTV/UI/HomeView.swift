@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var route: HomeRoute?
     @State private var liveRoute: LiveRoute?
     @State private var liveChannel: LiveChannel?
+    @Environment(\.resetFocus) private var resetFocus
     @Namespace private var focusScope
 
     var body: some View {
@@ -86,6 +87,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 64)
         }
+        .ignoresSafeArea(edges: .top)
         .focusScope(focusScope)
         .task {
             if model.homeRows.isEmpty && !model.isLoadingHome {
@@ -93,6 +95,12 @@ struct HomeView: View {
             }
             if model.liveChannels.isEmpty {
                 Task { await model.loadLivePreview() }
+            }
+        }
+        .onChange(of: model.homeRows.first?.items.first?.id) { _, newValue in
+            guard newValue != nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                resetFocus(in: focusScope)
             }
         }
         .fullScreenCover(item: $route) { route in
@@ -345,7 +353,6 @@ struct LivePreviewRow: View {
 }
 
 struct LiveCircleCard: View {
-    @Environment(\.isFocused) private var isFocused
     let title: String
     let subtitle: String
     let logo: URL?
@@ -355,59 +362,60 @@ struct LiveCircleCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.appPurple.opacity(0.88), Color.appBackgroundRaised],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+            FocusReader { focused in
+                VStack(spacing: 8) {
+                    ZStack {
+                        Circle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.appPurple.opacity(0.88), Color.appBackgroundRaised],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
                             )
-                        )
-                    if let logo = logo {
-                        RemoteImage(url: logo, contentMode: .fit, maxPixel: 220)
-                            .frame(width: 96, height: 96)
-                            .clipShape(Circle())
-                    } else if let systemImage = systemImage {
-                        Image(systemName: systemImage)
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundStyle(.white)
+                        if let logo = logo {
+                            RemoteImage(url: logo, contentMode: .fit, maxPixel: 220)
+                                .frame(width: 96, height: 96)
+                                .clipShape(Circle())
+                        } else if let systemImage = systemImage {
+                            Image(systemName: systemImage)
+                                .font(.system(size: 32, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        if let badge = badge {
+                            Text(badge)
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(Color.appRed))
+                                .offset(y: 30)
+                        }
                     }
-                    if let badge = badge {
-                        Text(badge)
-                            .font(.system(size: 11, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(Color.appRed))
-                            .offset(y: 30)
-                    }
-                }
-                .frame(width: 104, height: 104)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Color.white.opacity(isFocused ? 0.95 : 0.20), lineWidth: isFocused ? 3 : 1))
-                .scaleEffect(isFocused ? 1.08 : 1.0)
+                    .frame(width: 104, height: 104)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.20), lineWidth: focused ? 3 : 1))
+                    .scaleEffect(focused ? 1.08 : 1.0)
 
-                Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(isFocused ? 1.0 : 0.82))
-                    .lineLimit(1)
-                    .frame(width: 124)
-
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.50))
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(focused ? 1.0 : 0.82))
                         .lineLimit(1)
                         .frame(width: 124)
+
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.50))
+                            .lineLimit(1)
+                            .frame(width: 124)
+                    }
                 }
+                .padding(.bottom, 2)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .padding(.bottom, 2)
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 

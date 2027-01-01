@@ -250,78 +250,78 @@ struct CastRow: View {
 }
 
 struct SeasonButton: View {
-    @Environment(\.isFocused) private var isFocused
     let title: String
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white.opacity(selected || isFocused ? 1 : 0.72))
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(
-                    Capsule().fill(
-                        selected ? Color.appPurple.opacity(isFocused ? 0.95 : 0.78) : Color.white.opacity(isFocused ? 0.18 : 0.08)
+            FocusReader { focused in
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.white.opacity(selected || focused ? 1 : 0.72))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule().fill(
+                            selected ? Color.appPurple.opacity(focused ? 0.95 : 0.78) : Color.white.opacity(focused ? 0.18 : 0.08)
+                        )
                     )
-                )
-                .overlay(Capsule().stroke(Color.appPurpleLight.opacity(isFocused ? 1.0 : 0.0), lineWidth: 2))
+                    .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
+                    .scaleEffect(focused ? 1.05 : 1.0)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.05 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 
 struct EpisodeRow: View {
-    @Environment(\.isFocused) private var isFocused
     let video: MetaVideo
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 16) {
-                Text(video.code)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color.appGold)
-                    .frame(width: 82, alignment: .leading)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(video.title)
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(.white)
-                    if !video.overview.isEmpty {
-                        Text(video.overview)
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white.opacity(0.60))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+            FocusReader { focused in
+                HStack(alignment: .top, spacing: 16) {
+                    Text(video.code)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color.appGold)
+                        .frame(width: 82, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(video.title)
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(.white)
+                        if !video.overview.isEmpty {
+                            Text(video.overview)
+                                .font(.system(size: 16))
+                                .foregroundStyle(.white.opacity(0.60))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer()
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(Color.appPurpleLight)
                     }
                 }
-                Spacer()
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(Color.appPurpleLight)
-                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(focused ? Color.appPurple.opacity(0.46) : Color.white.opacity(selected ? 0.11 : 0.055))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(focused ? Color.appPurpleLight : (selected ? Color.appPurple.opacity(0.65) : Color.white.opacity(0.05)), lineWidth: focused ? 2 : 1)
+                )
+                .scaleEffect(focused ? 1.01 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? Color.appPurple.opacity(0.46) : Color.white.opacity(selected ? 0.11 : 0.055))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(isFocused ? Color.appPurpleLight : (selected ? Color.appPurple.opacity(0.65) : Color.white.opacity(0.05)), lineWidth: isFocused ? 2 : 1)
-            )
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.01 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }

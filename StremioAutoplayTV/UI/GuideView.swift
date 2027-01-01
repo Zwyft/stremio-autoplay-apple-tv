@@ -150,54 +150,53 @@ struct GuideRow: View {
 }
 
 struct GuideChannelButton: View {
-    @Environment(\.isFocused) private var isFocused
     let channel: LiveChannel
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08))
-                    if channel.logo != nil {
-                        RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 180)
-                            .frame(width: 42, height: 42)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    } else {
-                        Text(channel.initials)
-                            .font(.system(size: 15, weight: .heavy))
-                            .foregroundStyle(Color.appPurpleLight)
+            FocusReader { focused in
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08))
+                        if channel.logo != nil {
+                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 180)
+                                .frame(width: 42, height: 42)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        } else {
+                            Text(channel.initials)
+                                .font(.system(size: 15, weight: .heavy))
+                                .foregroundStyle(Color.appPurpleLight)
+                        }
                     }
+                    .frame(width: 42, height: 42)
+                    Text(channel.name)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                 }
-                .frame(width: 42, height: 42)
-                Text(channel.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(focused ? Color.appPurple.opacity(0.42) : Color.white.opacity(0.05))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(focused ? Color.appPurpleLight : Color.clear, lineWidth: 2)
+                )
+                .scaleEffect(focused ? 1.03 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isFocused ? Color.appPurple.opacity(0.42) : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(isFocused ? Color.appPurpleLight : Color.clear, lineWidth: 2)
-            )
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.03 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 
 struct GuideProgramButton: View {
-    @Environment(\.isFocused) private var isFocused
     let program: EPGProgram
     let now: Date
     let pointsPerMinute: CGFloat
@@ -214,36 +213,37 @@ struct GuideProgramButton: View {
     var body: some View {
         let current = program.isCurrent(at: now)
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(program.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Text("\(AppFormat.time.string(from: program.start)) – \(AppFormat.time.string(from: program.stop))")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineLimit(1)
+            FocusReader { focused in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(program.title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.95))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Text("\(AppFormat.time.string(from: program.start)) – \(AppFormat.time.string(from: program.stop))")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(width: width, height: 64, alignment: .topLeading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(focused ? Color.appPurple.opacity(0.5) : (current ? Color.appPurple.opacity(0.2) : Color.white.opacity(0.06)))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(
+                            focused ? Color.appPurpleLight : (current ? Color.appPurpleLight.opacity(0.85) : Color.white.opacity(0.07)),
+                            lineWidth: current || focused ? 2 : 1
+                        )
+                )
+                .scaleEffect(focused ? 1.03 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .frame(width: width, height: 64, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isFocused ? Color.appPurple.opacity(0.5) : (current ? Color.appPurple.opacity(0.2) : Color.white.opacity(0.06)))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(
-                        isFocused ? Color.appPurpleLight : (current ? Color.appPurpleLight.opacity(0.85) : Color.white.opacity(0.07)),
-                        lineWidth: current || isFocused ? 2 : 1
-                    )
-            )
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.03 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }

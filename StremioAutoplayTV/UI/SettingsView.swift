@@ -181,38 +181,38 @@ struct SettingsView: View {
 }
 
 struct CountryButton: View {
-    @Environment(\.isFocused) private var isFocused
     let name: String
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
+            FocusReader { focused in
+                HStack(spacing: 8) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                    }
+                    Text(name)
+                        .lineLimit(1)
                 }
-                Text(name)
-                    .lineLimit(1)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white.opacity(selected || focused ? 1 : 0.76))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(selected ? Color.appPurple.opacity(focused ? 0.95 : 0.75) : Color.white.opacity(focused ? 0.18 : 0.07))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2)
+                )
+                .scaleEffect(focused ? 1.03 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(.white.opacity(selected || isFocused ? 1 : 0.76))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(selected ? Color.appPurple.opacity(isFocused ? 0.95 : 0.75) : Color.white.opacity(isFocused ? 0.18 : 0.07))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.appPurpleLight.opacity(isFocused ? 1.0 : 0.0), lineWidth: 2)
-            )
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.03 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 

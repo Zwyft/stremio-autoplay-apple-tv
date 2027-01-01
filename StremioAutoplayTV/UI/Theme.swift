@@ -37,17 +37,15 @@ final class RemoteImageCache {
         let key = "\(url.absoluteString)#\(maxPixel)"
         if let hit = cache.object(forKey: key as NSString) { return hit }
 
-        lock.lock()
-        let task: Task<UIImage?, Never>
-        if let existing = inFlight[key] {
-            task = existing
-            lock.unlock()
-        } else {
-            task = Task.detached(priority: .utility) {
+        let task: Task<UIImage?, Never> = sync {
+            if let existing = inFlight[key] {
+                return existing
+            }
+            let created = Task.detached(priority: .utility) {
                 return await RemoteImageCache.fetch(url: url, maxPixel: maxPixel)
             }
-            inFlight[key] = task
-            lock.unlock()
+            inFlight[key] = created
+            return created
         }
 
         let loaded = await task.value
@@ -55,10 +53,16 @@ final class RemoteImageCache {
             let cost = max(1, Int(loaded.size.width * loaded.size.height * 4))
             cache.setObject(loaded, forKey: key as NSString, cost: cost)
         }
-        lock.lock()
-        inFlight.removeValue(forKey: key)
-        lock.unlock()
+        _ = sync {
+            inFlight.removeValue(forKey: key)
+        }
         return loaded
+    }
+
+    private func sync<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     private static func fetch(url: URL, maxPixel: Int) async -> UIImage? {
@@ -179,10 +183,47 @@ struct BrandLogoView: View {
     }
 }
 
+// MARK: - Focus helpers
+
+/// Custom button style that removes the tvOS white focus platter while keeping focus and press handling.
+struct SelfFocusButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        SelfFocusButtonBody(configuration: configuration, pressedScale: pressedScale)
+    }
+}
+
+private struct SelfFocusButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let pressedScale: CGFloat
+
+    var body: some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+            .focusEffectDisabled()
+    }
+}
+
+extension ButtonStyle where Self == SelfFocusButtonStyle {
+    static var selfFocus: SelfFocusButtonStyle { SelfFocusButtonStyle() }
+}
+
+/// Reads the focus state from inside a Button label, where the focus environment is valid.
+struct FocusReader<Content: View>: View {
+    @Environment(\.isFocused) private var isFocused
+    @ViewBuilder let content: (Bool) -> Content
+
+    var body: some View {
+        content(isFocused)
+    }
+}
+
 // MARK: - Focusable controls
 
 struct FocusableCard<Content: View>: View {
-    @Environment(\.isFocused) private var isFocused
     let cornerRadius: CGFloat
     let focusedScale: CGFloat
     let defaultFocusNamespace: Namespace.ID?
@@ -209,20 +250,21 @@ struct FocusableCard<Content: View>: View {
 
     private var button: some View {
         Button(action: action) {
-            content()
-                .contentShape(Rectangle())
+            FocusReader { focused in
+                content()
+                    .contentShape(Rectangle())
+                    .scaleEffect(focused ? focusedScale : 1.0)
+                    .shadow(color: .black.opacity(0.34), radius: 10, x: 0, y: 8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius + 2)
+                            .stroke(Color.white.opacity(focused ? 0.92 : 0.0), lineWidth: 3)
+                            .padding(-3)
+                            .allowsHitTesting(false)
+                    )
+                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? focusedScale : 1.0)
-        .shadow(color: .black.opacity(0.34), radius: 10, x: 0, y: 8)
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius + 2)
-                .stroke(Color.white.opacity(isFocused ? 0.92 : 0.0), lineWidth: 3)
-                .padding(-3)
-                .allowsHitTesting(false)
-        )
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 
@@ -232,7 +274,6 @@ struct FocusPillButton<Label: View>: View {
         case glass
     }
 
-    @Environment(\.isFocused) private var isFocused
     @Environment(\.isEnabled) private var isEnabled
     var kind: Kind = .glass
     var horizontalPadding: CGFloat = 22
@@ -262,40 +303,41 @@ struct FocusPillButton<Label: View>: View {
 
     private var button: some View {
         Button(action: action) {
-            label()
-                .foregroundStyle(foreground)
-                .padding(.horizontal, horizontalPadding)
-                .padding(.vertical, verticalPadding)
-                .background(Capsule().fill(fill))
-                .overlay(Capsule().stroke(border, lineWidth: isFocused ? 3 : 1))
+            FocusReader { focused in
+                label()
+                    .foregroundStyle(foreground(focused))
+                    .padding(.horizontal, horizontalPadding)
+                    .padding(.vertical, verticalPadding)
+                    .background(Capsule().fill(fill(focused)))
+                    .overlay(Capsule().stroke(border(focused), lineWidth: focused ? 3 : 1))
+                    .scaleEffect(focused ? 1.06 : 1.0)
+                    .opacity(isEnabled ? 1.0 : 0.42)
+                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.06 : 1.0)
-        .opacity(isEnabled ? 1.0 : 0.42)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 
-    private var fill: Color {
+    private func fill(_ focused: Bool) -> Color {
         switch kind {
         case .primary:
-            return isFocused ? Color.appGoldBright : Color.appGold
+            return focused ? Color.appGoldBright : Color.appGold
         case .glass:
-            return isFocused ? Color.appPurple.opacity(0.58) : Color.white.opacity(0.10)
+            return focused ? Color.appPurple.opacity(0.58) : Color.white.opacity(0.10)
         }
     }
 
-    private var foreground: Color {
+    private func foreground(_ focused: Bool) -> Color {
         switch kind {
         case .primary:
             return Color.appInk
         case .glass:
-            return Color.white.opacity(isFocused ? 1.0 : 0.92)
+            return Color.white.opacity(focused ? 1.0 : 0.92)
         }
     }
 
-    private var border: Color {
-        if isFocused {
+    private func border(_ focused: Bool) -> Color {
+        if focused {
             return kind == .primary ? Color.white.opacity(0.95) : Color.appPurpleLight
         }
         return kind == .primary ? Color.white.opacity(0.25) : Color.white.opacity(0.18)
@@ -376,90 +418,90 @@ struct TopBar: View {
 }
 
 struct TopIconButton: View {
-    @Environment(\.isFocused) private var isFocused
     let systemImage: String
     let label: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(.white.opacity(isFocused ? 1.0 : 0.86))
-                .frame(width: 46, height: 46)
-                .background(Circle().fill(Color.white.opacity(isFocused ? 0.20 : 0.0)))
-                .overlay(Circle().stroke(Color.appPurpleLight.opacity(isFocused ? 1.0 : 0.0), lineWidth: 2))
+            FocusReader { focused in
+                Image(systemName: systemImage)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.white.opacity(focused ? 1.0 : 0.86))
+                    .frame(width: 46, height: 46)
+                    .background(Circle().fill(Color.white.opacity(focused ? 0.20 : 0.0)))
+                    .overlay(Circle().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
+                    .scaleEffect(focused ? 1.06 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.06 : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
         .accessibilityLabel(label)
     }
 }
 
 struct TopTabButton: View {
-    @Environment(\.isFocused) private var isFocused
     let title: String
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 20, weight: selected ? .bold : .medium))
-                .foregroundStyle(.white.opacity(selected || isFocused ? 1.0 : 0.68))
-                .padding(.horizontal, 26)
-                .padding(.vertical, 10)
-                .background(
-                    Capsule().fill(
-                        selected ? Color.white.opacity(isFocused ? 0.26 : 0.17) :
-                            (isFocused ? Color.white.opacity(0.14) : Color.clear)
+            FocusReader { focused in
+                Text(title)
+                    .font(.system(size: 20, weight: selected ? .bold : .medium))
+                    .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.68))
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule().fill(
+                            selected ? Color.white.opacity(focused ? 0.26 : 0.17) :
+                                (focused ? Color.white.opacity(0.14) : Color.clear)
+                        )
                     )
-                )
-                .overlay(Capsule().stroke(Color.appPurpleLight.opacity(isFocused ? 0.9 : 0.0), lineWidth: 2))
+                    .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 0.9 : 0.0), lineWidth: 2))
+                    .scaleEffect(focused ? 1.04 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.04 : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 
 struct TopProfileButton: View {
-    @Environment(\.isFocused) private var isFocused
     let isSignedIn: Bool
     let initial: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.appPurpleLight, Color.appPurple],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+            FocusReader { focused in
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.appPurpleLight, Color.appPurple],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-                if isSignedIn {
-                    Text(initial)
-                        .font(.system(size: 17, weight: .heavy))
-                        .foregroundStyle(.white)
-                } else {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                    if isSignedIn {
+                        Text(initial)
+                            .font(.system(size: 17, weight: .heavy))
+                            .foregroundStyle(.white)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
                 }
+                .frame(width: 38, height: 38)
+                .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.25), lineWidth: focused ? 3 : 1))
+                .scaleEffect(focused ? 1.1 : 1.0)
+                .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
             }
-            .frame(width: 38, height: 38)
-            .overlay(Circle().stroke(Color.white.opacity(isFocused ? 0.95 : 0.25), lineWidth: isFocused ? 3 : 1))
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.1 : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
         .accessibilityLabel(isSignedIn ? "Account and settings" : "Settings")
     }
 }

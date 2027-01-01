@@ -208,29 +208,29 @@ private struct FeatureLine: View {
 }
 
 private struct ModeButton: View {
-    @Environment(\.isFocused) private var isFocused
     let title: String
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(selected || isFocused ? 1 : 0.7))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(
-                    Capsule().fill(
-                        selected ? Color.appPurple.opacity(isFocused ? 0.95 : 0.80) : Color.white.opacity(isFocused ? 0.18 : 0.08)
+            FocusReader { focused in
+                Text(title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(selected || focused ? 1 : 0.7))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule().fill(
+                            selected ? Color.appPurple.opacity(focused ? 0.95 : 0.80) : Color.white.opacity(focused ? 0.18 : 0.08)
+                        )
                     )
-                )
-                .overlay(Capsule().stroke(Color.appPurpleLight.opacity(isFocused ? 1.0 : 0.0), lineWidth: 2))
+                    .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
+                    .scaleEffect(focused ? 1.04 : 1.0)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.04 : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
 

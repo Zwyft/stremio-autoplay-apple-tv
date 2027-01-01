@@ -228,55 +228,54 @@ struct StreamsView: View {
 }
 
 struct BestFitCard: View {
-    @Environment(\.isFocused) private var isFocused
     let best: RankedStream
     let focusNamespace: Namespace.ID
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 9) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Play best stream")
-                        .font(.system(size: 22, weight: .bold))
+            FocusReader { focused in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 16, weight: .bold))
+                        Text("Play best stream")
+                            .font(.system(size: 22, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    Text(best.summary)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.84))
+                    Text(best.facts)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.60))
                 }
-                .foregroundStyle(.white)
-                Text(best.summary)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.84))
-                Text(best.facts)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.60))
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.appPurple.opacity(isFocused ? 0.56 : 0.40), Color.appBackgroundRaised.opacity(0.78)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.appPurple.opacity(focused ? 0.56 : 0.40), Color.appBackgroundRaised.opacity(0.78)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(isFocused ? Color.white.opacity(0.92) : Color.appPurpleLight.opacity(0.55), lineWidth: isFocused ? 3 : 1)
-            )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(focused ? Color.white.opacity(0.92) : Color.appPurpleLight.opacity(0.55), lineWidth: focused ? 3 : 1)
+                )
+                .scaleEffect(focused ? 1.025 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+            }
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
+        .buttonStyle(.selfFocus)
         .prefersDefaultFocus(true, in: focusNamespace)
-        .scaleEffect(isFocused ? 1.025 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
     }
 }
 
 struct StreamRow: View {
-    @Environment(\.isFocused) private var isFocused
     let item: RankedStream
     let defaultFocusNamespace: Namespace.ID?
     let action: () -> Void
@@ -297,63 +296,64 @@ struct StreamRow: View {
 
     private var button: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(addonTitle)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
-                        .lineLimit(1)
-                    Spacer()
-                    if item.eligible && item.playable {
-                        Text("Best fit")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color.appInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.appGold))
-                    } else if !item.playable {
-                        Text("Torrent only")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.7))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.white.opacity(0.12)))
+            FocusReader { focused in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(addonTitle)
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .lineLimit(1)
+                        Spacer()
+                        if item.eligible && item.playable {
+                            Text("Best fit")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Color.appInk)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.appGold))
+                        } else if !item.playable {
+                            Text("Torrent only")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Color.white.opacity(0.12)))
+                        }
+                    }
+                    Text(item.stream.title)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.76))
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 12) {
+                        Text(item.facts)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.62))
+                        Text(item.meta)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.50))
+                    }
+                    if let warning = item.warning, !warning.isEmpty {
+                        Text(warning)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(item.eligible ? Color.appGold : Color.appRed.opacity(0.95))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text(item.stream.title)
-                    .font(.system(size: 16))
-                    .foregroundStyle(.white.opacity(0.76))
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 12) {
-                    Text(item.facts)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.62))
-                    Text(item.meta)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.50))
-                }
-                if let warning = item.warning, !warning.isEmpty {
-                    Text(warning)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(item.eligible ? Color.appGold : Color.appRed.opacity(0.95))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(focused ? Color.appPurple.opacity(0.44) : Color.white.opacity(0.065))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.06), lineWidth: focused ? 2 : 1)
+                )
+                .scaleEffect(focused ? 1.01 : 1.0)
+                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isFocused ? Color.appPurple.opacity(0.44) : Color.white.opacity(0.065))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(isFocused ? Color.appPurpleLight : Color.white.opacity(0.06), lineWidth: isFocused ? 2 : 1)
-            )
         }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .scaleEffect(isFocused ? 1.01 : 1.0)
-        .animation(.spring(response: 0.24, dampingFraction: 0.86), value: isFocused)
+        .buttonStyle(.selfFocus)
     }
 }
