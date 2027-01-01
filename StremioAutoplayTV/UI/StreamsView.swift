@@ -3,7 +3,6 @@ import SwiftUI
 struct StreamsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.resetFocus) private var resetFocus
     let request: PlayRequest
     let autoplay: Bool
 
@@ -57,11 +56,6 @@ struct StreamsView: View {
             }
         }
         loading = false
-        if !autoplay {
-            DispatchQueue.main.async {
-                resetFocus(in: listScope)
-            }
-        }
     }
 
     private var streamList: some View {

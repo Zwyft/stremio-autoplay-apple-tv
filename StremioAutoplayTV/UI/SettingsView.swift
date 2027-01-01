@@ -143,7 +143,7 @@ struct SettingsView: View {
                             Text("Stremio Autoplay for Apple TV, version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")")
                                 .font(.system(size: 20, weight: .semibold))
                                 .foregroundStyle(.white)
-                            Text("Unsigned build for a jailbroken Apple TV HD. GPL-3.0. Independent project, not affiliated with Stremio.")
+                            Text("Ad-hoc signed build for a jailbroken Apple TV HD. GPL-3.0. Independent project, not affiliated with Stremio.")
                                 .font(.system(size: 17))
                                 .foregroundStyle(.white.opacity(0.58))
                             Text("No Ko-fi pop-ups. No QR codes.")

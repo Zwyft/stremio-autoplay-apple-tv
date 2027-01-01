@@ -152,14 +152,9 @@ struct PlayerView: View {
 
             VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
-                    Button {
-                        onExit()
-                    } label: {
+                    PlayerControlButton(action: { onExit() }) {
                         Label("Back", systemImage: "chevron.left")
-                            .font(.system(size: 17, weight: .semibold))
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.black.opacity(0.55))
 
                     HStack(spacing: 8) {
                         if isLive {
@@ -180,23 +175,17 @@ struct PlayerView: View {
                     Spacer()
 
                     if let onGuide = onGuide {
-                        Button(action: onGuide) {
+                        PlayerControlButton(action: onGuide) {
                             Label("TV Guide", systemImage: "calendar")
-                                .font(.system(size: 17, weight: .semibold))
                         }
-                        .buttonStyle(.bordered)
-                        .tint(.black.opacity(0.55))
                     }
 
                     if !isLive {
-                        Button {
+                        PlayerControlButton(tint: controller.subtitlesOn ? Color.appPurple : nil) {
                             Task { await toggleSubtitles() }
                         } label: {
                             Label(subtitleButtonTitle, systemImage: "captions.bubble")
-                                .font(.system(size: 17, weight: .semibold))
                         }
-                        .buttonStyle(.bordered)
-                        .tint(controller.subtitlesOn ? Color.appPurple : .black.opacity(0.55))
                         .disabled(loadingSubtitles)
                     }
                 }
@@ -242,16 +231,13 @@ struct PlayerView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 760)
                     HStack(spacing: 16) {
-                        Button("Back") {
-                            onExit()
+                        PlayerControlButton(prominent: true, action: { onExit() }) {
+                            Text("Back")
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color.appPurple)
                         if isLive, let onGuide = onGuide {
-                            Button("TV Guide") {
-                                onGuide()
+                            PlayerControlButton(action: onGuide) {
+                                Text("TV Guide")
                             }
-                            .buttonStyle(.bordered)
                         }
                     }
                 }
@@ -275,6 +261,43 @@ struct PlayerView: View {
     private var subtitleButtonTitle: String {
         if loadingSubtitles { return "Subtitles: loading…" }
         return controller.subtitleLabel
+    }
+
+    private struct PlayerControlButton<Label: View>: View {
+        var prominent: Bool = false
+        var tint: Color? = nil
+        let action: () -> Void
+        let label: () -> Label
+
+        init(prominent: Bool = false, tint: Color? = nil, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+            self.prominent = prominent
+            self.tint = tint
+            self.action = action
+            self.label = label
+        }
+
+        var body: some View {
+            Button(action: action) {
+                FocusReader { focused in
+                    label()
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
+                        .background(
+                            Capsule().fill(
+                                prominent ? Color.appPurple.opacity(focused ? 0.95 : 0.80) : (tint ?? Color.black.opacity(0.58)).opacity(focused ? 0.95 : 0.80)
+                            )
+                        )
+                        .overlay(
+                            Capsule().stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.18), lineWidth: focused ? 2.5 : 1)
+                        )
+                        .scaleEffect(focused ? 1.06 : 1.0)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                }
+            }
+            .buttonStyle(.selfFocus)
+        }
     }
 
     private func toggleSubtitles() async {

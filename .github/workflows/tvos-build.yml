@@ -71,7 +71,7 @@ jobs:
             -o build/picker-tests
           ./build/picker-tests
 
-      - name: Build unsigned tvOS app
+      - name: Build tvOS app without Apple signing
         run: |
           set -euo pipefail
           mkdir -p build dist
@@ -136,10 +136,10 @@ jobs:
           cat dist/SHA256SUMS.txt
           file "$APP/StremioAutoplay" || true
 
-      - name: Upload unsigned tvOS artifact
+      - name: Upload tvOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: StremioAutoplay-tvOS-unsigned
+          name: StremioAutoplay-tvOS-adhoc
           path: dist/*
           if-no-files-found: error
           retention-days: 90
@@ -200,7 +200,7 @@ jobs:
       - name: Download tvOS build artifact
         uses: actions/download-artifact@v4
         with:
-          name: StremioAutoplay-tvOS-unsigned
+          name: StremioAutoplay-tvOS-adhoc
           path: dist
 
       - name: Build .deb and Sileo Packages

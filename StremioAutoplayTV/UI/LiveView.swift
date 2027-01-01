@@ -27,11 +27,13 @@ struct LiveView: View {
     let isSports: Bool
 
     @State private var playing: LiveChannel?
+    @State private var pendingChannel: LiveChannel?
     @State private var guideOpen = false
 
     init(isSports: Bool, initialChannel: LiveChannel? = nil) {
         self.isSports = isSports
-        _playing = State(initialValue: initialChannel)
+        _playing = State(initialValue: nil)
+        _pendingChannel = State(initialValue: initialChannel)
     }
 
     private var channels: [LiveChannel] {
@@ -104,6 +106,8 @@ struct LiveView: View {
                     }
                 }
             }
+            .disabled(guideOpen)
+            .allowsHitTesting(!guideOpen)
 
             if guideOpen {
                 GuideView(
@@ -122,7 +126,9 @@ struct LiveView: View {
             }
         }
         .onExitCommand {
-            if !guideOpen {
+            if guideOpen {
+                guideOpen = false
+            } else {
                 dismiss()
             }
         }
@@ -132,6 +138,13 @@ struct LiveView: View {
             } else {
                 await model.loadLive()
             }
+        }
+        .task(id: pendingChannel?.id) {
+            guard let pending = pendingChannel else { return }
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled else { return }
+            playing = pending
+            pendingChannel = nil
         }
         .fullScreenCover(item: $playing) { channel in
             LivePlayerScreen(

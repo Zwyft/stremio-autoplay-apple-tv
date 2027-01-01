@@ -198,9 +198,7 @@ final class AppModel: ObservableObject {
 
         var failures = 0
 
-        // Load the two Cinemeta rows in parallel, then show them in a stable order.
-        var cinemetaMovies: HomeRow?
-        var cinemetaSeries: HomeRow?
+        // Load the two Cinemeta rows in parallel and append each one as it arrives.
         await withTaskGroup(of: (HomeRow?, Bool).self) { group in
             group.addTask {
                 do {
@@ -224,19 +222,13 @@ final class AppModel: ObservableObject {
             }
             for await (row, failed) in group {
                 if let row = row {
-                    if row.id == "cinemeta-movies" {
-                        cinemetaMovies = row
-                    } else {
-                        cinemetaSeries = row
-                    }
+                    homeRows.append(row)
                 }
                 if failed {
                     failures += 1
                 }
             }
         }
-        if let row = cinemetaMovies { homeRows.append(row) }
-        if let row = cinemetaSeries { homeRows.append(row) }
 
         // Load a few account addon rows in parallel and append them as they finish.
         if isSignedIn {
