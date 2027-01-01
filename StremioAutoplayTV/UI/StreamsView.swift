@@ -30,6 +30,7 @@ struct StreamsView: View {
                 streamList
             }
         }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
         .task {
             await load()
         }
@@ -92,7 +93,7 @@ struct StreamsView: View {
                 dismiss()
             }
 
-            RemoteImage(url: safeURL(request.poster), contentMode: .fill, maxPixel: 640)
+            RemoteImage(url: safeURL(request.poster), contentMode: .fill, maxPixel: 400)
                 .frame(width: 250, height: 375)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -262,7 +263,7 @@ struct BestFitCard: View {
                         .stroke(focused ? Color.white.opacity(0.92) : Color.appPurpleLight.opacity(0.55), lineWidth: focused ? 3 : 1)
                 )
                 .scaleEffect(focused ? 1.025 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -352,7 +353,7 @@ struct StreamRow: View {
                         .stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.06), lineWidth: focused ? 2 : 1)
                 )
                 .scaleEffect(focused ? 1.01 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)

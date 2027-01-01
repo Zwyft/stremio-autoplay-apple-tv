@@ -202,6 +202,7 @@ struct DetailView: View {
                 .padding(.bottom, 70)
             }
         }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
         .focusScope(focusScope)
         .onExitCommand { dismiss() }
         .task {
@@ -283,7 +284,7 @@ struct SeasonButton: View {
                     )
                     .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
                     .scaleEffect(focused ? 1.05 : 1.0)
-                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -333,7 +334,7 @@ struct EpisodeRow: View {
                         .stroke(focused ? Color.appPurpleLight : (selected ? Color.appPurple.opacity(0.65) : Color.white.opacity(0.05)), lineWidth: focused ? 2 : 1)
                 )
                 .scaleEffect(focused ? 1.01 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)

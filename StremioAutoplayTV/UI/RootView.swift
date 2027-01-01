@@ -27,6 +27,7 @@ struct RootView: View {
                 MainTabsView()
             }
         }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
         .task {
             await model.start()
         }
@@ -64,6 +65,15 @@ struct MainTabsView: View {
         }
         .fullScreenCover(isPresented: $showSettings) {
             SettingsView()
+        }
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-showSettings") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    showSettings = true
+                }
+            }
+            #endif
         }
     }
 }
@@ -227,7 +237,7 @@ private struct ModeButton: View {
                     )
                     .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
                     .scaleEffect(focused ? 1.04 : 1.0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)

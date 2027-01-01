@@ -166,7 +166,7 @@ struct GuideChannelButton: View {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.08))
                         if channel.logo != nil {
-                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 180)
+                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 128)
                                 .frame(width: 42, height: 42)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -195,7 +195,7 @@ struct GuideChannelButton: View {
                         .stroke(focused ? Color.appPurpleLight : Color.clear, lineWidth: 2)
                 )
                 .scaleEffect(focused ? 1.03 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -247,7 +247,7 @@ struct GuideProgramButton: View {
                         )
                 )
                 .scaleEffect(focused ? 1.03 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)

@@ -1,184 +1,690 @@
 import SwiftUI
 
+enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
+    case playback
+    case liveTV
+    case addons
+    case account
+    case about
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .playback: return "Playback"
+        case .liveTV: return "Live TV"
+        case .addons: return "Addons"
+        case .account: return "Account"
+        case .about: return "About"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .playback: return "Best stream and stream rules"
+        case .liveTV: return "iptv-org channels and countries"
+        case .addons: return "Stream and catalog addons"
+        case .account: return "Your Stremio account"
+        case .about: return "Version and diagnostics"
+        }
+    }
+
+    var panelSubtitle: String {
+        switch self {
+        case .playback: return "The best stream is picked for this Apple TV. Your choices stay off until the player needs them."
+        case .liveTV: return "Free channels and TV guide from iptv-org. Sports uses English-speaking countries."
+        case .addons: return "Addons give the app its catalogs, streams and subtitles."
+        case .account: return "Your Stremio account syncs your library and addons. Signing in is optional."
+        case .about: return "Version, license and playback notes for this Apple TV build."
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .playback: return "slider.horizontal.3"
+        case .liveTV: return "dot.radiowaves.left.and.right"
+        case .addons: return "square.grid.2x2.fill"
+        case .account: return "person.crop.circle.fill"
+        case .about: return "info.circle.fill"
+        }
+    }
+}
+
+enum SettingsCategoryGroup: String, CaseIterable, Identifiable {
+    case general
+    case accountSystem
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .accountSystem: return "Account and system"
+        }
+    }
+
+    var categories: [SettingsCategory] {
+        switch self {
+        case .general: return [.playback, .liveTV, .addons]
+        case .accountSystem: return [.account, .about]
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+
+    @State private var selected: SettingsCategory = .playback
+    @FocusState private var focusedCategory: SettingsCategory?
+    @Namespace private var highlightNamespace
+    @Namespace private var categoryScope
 
     var body: some View {
         ZStack {
             Color.appBackground.ignoresSafeArea()
             RadialGradient(
-                colors: [Color.appPurple.opacity(0.20), Color.clear],
+                colors: [Color.appPurple.opacity(0.22), Color.clear],
                 center: .topTrailing,
                 startRadius: 30,
-                endRadius: 900
+                endRadius: 980
             )
             .ignoresSafeArea()
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 24) {
-                    HStack(alignment: .center) {
-                        Text("Settings")
-                            .font(.system(size: 46, weight: .heavy))
-                            .foregroundStyle(.white)
-                        Spacer()
-                        FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
-                            Label("Close", systemImage: "xmark")
-                                .font(.system(size: 17, weight: .semibold))
-                        } action: {
-                            dismiss()
-                        }
-                    }
-                    .focusSection()
+            HStack(alignment: .top, spacing: 48) {
+                sidebar
+                panel
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 120)
+            .padding(.top, 86)
+            .padding(.bottom, 48)
+        }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
+        .onExitCommand { dismiss() }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                if focusedCategory == nil {
+                    focusedCategory = .playback
+                }
+            }
+        }
+        .onChange(of: focusedCategory) { _, newValue in
+            guard let newValue = newValue, newValue != selected else { return }
+            withAnimation(.focus) {
+                selected = newValue
+            }
+        }
+    }
 
-                    settingsCard(title: "Account") {
-                        if model.isSignedIn {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(model.user?.email ?? "Stremio account")
-                                        .font(.system(size: 23, weight: .bold))
-                                        .foregroundStyle(.white)
-                                    Text("Library and addons are synced from this account.")
-                                        .font(.system(size: 17))
-                                        .foregroundStyle(.white.opacity(0.58))
-                                }
-                                Spacer()
-                                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
-                                    Text("Sign out")
-                                        .font(.system(size: 18, weight: .semibold))
-                                } action: {
-                                    model.signOut()
-                                    dismiss()
-                                }
+    // MARK: - Left category rail
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Settings")
+                    .font(.system(size: 46, weight: .heavy))
+                    .foregroundStyle(.white)
+                Text("Choose a category")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.50))
+            }
+            .padding(.bottom, 26)
+
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(SettingsCategoryGroup.allCases) { group in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(group.title.uppercased())
+                            .font(.system(size: 13, weight: .heavy))
+                            .tracking(1.5)
+                            .foregroundStyle(.white.opacity(0.42))
+                            .padding(.leading, 6)
+
+                        VStack(spacing: 7) {
+                            ForEach(group.categories) { category in
+                                SettingsCategoryRow(
+                                    category: category,
+                                    selected: selected == category,
+                                    focusBinding: $focusedCategory,
+                                    highlightNamespace: highlightNamespace,
+                                    defaultFocusNamespace: category == .playback ? categoryScope : nil
+                                )
                             }
-                            .focusSection()
-                        } else {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text("Browsing as guest")
-                                        .font(.system(size: 23, weight: .bold))
-                                        .foregroundStyle(.white)
-                                    Text("Using the default Cinemeta, Torrentio and OpenSubtitles addons.")
-                                        .font(.system(size: 17))
-                                        .foregroundStyle(.white.opacity(0.58))
-                                }
-                                Spacer()
-                                FocusPillButton(kind: .primary, horizontalPadding: 18, verticalPadding: 10) {
-                                    Text("Sign in")
-                                        .font(.system(size: 18, weight: .bold))
-                                } action: {
-                                    dismiss()
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                                        model.showSignIn()
-                                    }
-                                }
-                            }
-                            .focusSection()
-                        }
-                    }
-
-                    settingsCard(title: "Addons") {
-                        if model.addons.isEmpty {
-                            Text("No addons are loaded.")
-                                .font(.system(size: 18))
-                                .foregroundStyle(.white.opacity(0.6))
-                        } else {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(model.addons) { addon in
-                                    HStack(spacing: 12) {
-                                        Image(systemName: addon.supports(resource: "stream", type: "movie") ? "play.rectangle.fill" : (addon.supports(resource: "subtitles", type: "movie") ? "captions.bubble.fill" : "square.grid.2x2.fill"))
-                                            .foregroundStyle(Color.appPurpleLight)
-                                            .frame(width: 24)
-                                        Text(addon.name)
-                                            .font(.system(size: 19, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                        Text(addon.version)
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(.white.opacity(0.42))
-                                        Spacer()
-                                        Text(addon.resourceNames.joined(separator: ", "))
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(.white.opacity(0.5))
-                                            .lineLimit(1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    settingsCard(title: "Live TV") {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Country playlist")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.75))
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190, maximum: 240), spacing: 12)], alignment: .leading, spacing: 12) {
-                                ForEach(IPTVService.countries) { country in
-                                    CountryButton(name: country.name, selected: model.liveCountry == country.code) {
-                                        model.setLiveCountry(country.code)
-                                    }
-                                }
-                            }
-                            .focusSection()
-                            Text("Live TV uses the free iptv-org playlist and its guide. Sports uses the iptv-org Sports category, limited to English-speaking countries. Sports has guide data only when the playlist lists it.")
-                                .font(.system(size: 16))
-                                .foregroundStyle(.white.opacity(0.52))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    settingsCard(title: "Playback and stream picking") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            RuleLine(title: "Play the best stream automatically", detail: "The Play button picks the best direct stream for this Apple TV.")
-                            RuleLine(title: "English only", detail: "Streams that name only another language are skipped for auto-play.")
-                            RuleLine(title: "No camera copies", detail: "CAM, TS, HDTS, TELESYNC, TeleCine, SCR and fake releases are never picked.")
-                            RuleLine(title: "No burned-in subtitles", detail: "Copies with hardcoded subtitles are skipped. Soft English subtitles stay off until you turn them on.")
-                            RuleLine(title: "Apple TV HD limits", detail: "1080p SDR, H.264 and HEVC. 4K, HDR-only, Dolby Vision-only, AV1 and VP9 copies are skipped.")
-                            RuleLine(title: "Line headroom", detail: "Direct files need 15% headroom. The bitrate cap is 12 Mbps at 1080p and 6 Mbps at 720p.")
-                            RuleLine(title: "Subtitles", detail: "Subtitles start off. Use the Subtitles button in the player to load English subtitles.")
-                        }
-                    }
-
-                    settingsCard(title: "About") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Stremio Autoplay for Apple TV, version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(.white)
-                            Text("Ad-hoc signed build for a jailbroken Apple TV HD. GPL-3.0. Independent project, not affiliated with Stremio.")
-                                .font(.system(size: 17))
-                                .foregroundStyle(.white.opacity(0.58))
-                            Text("No Ko-fi pop-ups. No QR codes.")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(Color.appGold)
-                            Text("tvOS does not play raw torrents. Use a debrid addon such as Torrentio with Real-Debrid for direct links. AVPlayer plays MP4, MOV and HLS; MKV files may not play.")
-                                .font(.system(size: 17))
-                                .foregroundStyle(.white.opacity(0.58))
-                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-                .padding(.horizontal, 62)
-                .padding(.top, 34)
-                .padding(.bottom, 70)
-                .frame(maxWidth: 1360, alignment: .leading)
+            }
+            .animation(.focus, value: selected)
+
+            Spacer(minLength: 12)
+
+            Text("Use Up and Down to choose. Press Right to open. Press Menu to close.")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.white.opacity(0.38))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 6)
+        }
+        .frame(width: 430, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .focusScope(categoryScope)
+    }
+
+    // MARK: - Right glass panel
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(selected.title)
+                        .font(.system(size: 38, weight: .heavy))
+                        .foregroundStyle(.white)
+                    Text(selected.panelSubtitle)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.58))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 10)
+                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
+                    Label("Close", systemImage: "xmark")
+                        .font(.system(size: 17, weight: .semibold))
+                } action: {
+                    dismiss()
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 26)
+            .padding(.bottom, 18)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(height: 1)
+                .padding(.horizontal, 28)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                Group {
+                    switch selected {
+                    case .playback:
+                        playbackPage
+                    case .liveTV:
+                        liveTVPage
+                    case .addons:
+                        addonsPage
+                    case .account:
+                        accountPage
+                    case .about:
+                        aboutPage
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 20)
+                .padding(.bottom, 28)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .onExitCommand { dismiss() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 26).fill(Color.appBackgroundRaised.opacity(0.58)))
+        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.10), lineWidth: 1))
     }
 
-    private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.system(size: 25, weight: .bold))
-                .foregroundStyle(.white)
-            content()
+    // MARK: - Pages
+
+    private var playbackPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            groupTitle("Best stream")
+            SettingsInfoRow(
+                icon: "play.circle.fill",
+                title: "Play the best stream automatically",
+                detail: "The Play button picks the best direct stream for this Apple TV."
+            )
+            SettingsInfoRow(
+                icon: "captions.bubble.fill",
+                title: "English only",
+                detail: "Streams that name only another language are skipped for auto-play."
+            )
+            SettingsInfoRow(
+                icon: "video.slash.fill",
+                title: "No camera copies",
+                detail: "CAM, TS, HDTS, TELESYNC, TeleCine, SCR and fake releases are never picked."
+            )
+            SettingsInfoRow(
+                icon: "captions.bubble",
+                title: "No burned-in subtitles",
+                detail: "Copies with hardcoded subtitles are skipped. Soft English subtitles stay off until you turn them on."
+            )
+
+            groupTitle("Limits and subtitles")
+                .padding(.top, 6)
+            SettingsInfoRow(
+                icon: "tv.fill",
+                title: "Apple TV HD limits",
+                detail: "1080p SDR, H.264 and HEVC. 4K, HDR-only, Dolby Vision-only, AV1 and VP9 copies are skipped."
+            )
+            SettingsInfoRow(
+                icon: "speedometer",
+                title: "Line headroom",
+                detail: "Direct files need 15% headroom. The bitrate cap is 12 Mbps at 1080p and 6 Mbps at 720p."
+            )
+            SettingsInfoRow(
+                icon: "captions.bubble",
+                title: "Subtitles start off",
+                detail: "Use the Subtitles button in the player to load English subtitles."
+            )
         }
-        .padding(24)
-        .frame(maxWidth: 1280, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Color.appBackgroundRaised.opacity(0.60)))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.09), lineWidth: 1))
+    }
+
+    private var liveTVPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            groupTitle("Country playlist")
+            Text("Live TV uses the free iptv-org playlist and its guide. Sports uses the iptv-org Sports category, limited to English-speaking countries.")
+                .font(.system(size: 16))
+                .foregroundStyle(.white.opacity(0.56))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 330), spacing: 12)], alignment: .leading, spacing: 12) {
+                ForEach(IPTVService.countries) { country in
+                    CountryButton(name: country.name, selected: model.liveCountry == country.code) {
+                        model.setLiveCountry(country.code)
+                    }
+                }
+            }
+            .focusSection()
+
+            SettingsInfoRow(
+                icon: "calendar",
+                title: "TV guide",
+                detail: "Sports has guide data only when the playlist lists it. The guide shows now and the next three hours."
+            )
+            .padding(.top, 4)
+        }
+    }
+
+    private var addonsPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            groupTitle("Loaded addons")
+            if model.addons.isEmpty {
+                SettingsInfoRow(
+                    icon: "square.grid.2x2",
+                    title: "No addons are loaded",
+                    detail: "Sign in to load your Stremio addons, or use the default addons in guest mode."
+                )
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(model.addons) { addon in
+                        HStack(spacing: 14) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 11)
+                                    .fill(Color.appPurple.opacity(0.20))
+                                Image(systemName: addonIcon(addon))
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(Color.appPurpleLight)
+                            }
+                            .frame(width: 40, height: 40)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(addon.name)
+                                    .font(.system(size: 19, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                Text(addonDetail(addon))
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(.white.opacity(0.52))
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Text("On")
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundStyle(Color.appInk)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Capsule().fill(Color.appGold))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.055)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                    }
+                }
+            }
+            Text(model.isSignedIn ? "Addons sync from your Stremio account." : "Browsing as guest uses the default Cinemeta, Torrentio and OpenSubtitles addons.")
+                .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.48))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+        }
+    }
+
+    private var accountPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            groupTitle(model.isSignedIn ? "Signed in" : "Guest")
+            HStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.appPurpleLight, Color.appPurple],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    if let email = model.user?.email, let first = email.first {
+                        Text(String(first).uppercased())
+                            .font(.system(size: 24, weight: .heavy))
+                            .foregroundStyle(.white)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 58, height: 58)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.isSignedIn ? (model.user?.email ?? "Stremio account") : "Browsing as guest")
+                        .font(.system(size: 23, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    Text(model.isSignedIn ? "Library and addons are synced from this account." : "The default Cinemeta, Torrentio and OpenSubtitles addons are ready.")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.56))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.055)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
+
+            if model.isSignedIn {
+                SettingsActionRow(
+                    title: "Log out",
+                    detail: "Sign this Apple TV out of your Stremio account.",
+                    icon: "rectangle.portrait.and.arrow.right",
+                    style: .danger
+                ) {
+                    model.signOut()
+                    dismiss()
+                }
+            } else {
+                SettingsActionRow(
+                    title: "Sign in",
+                    detail: "Sign in to sync your library and addons from your Stremio account.",
+                    icon: "person.fill",
+                    style: .primary
+                ) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        model.showSignIn()
+                    }
+                }
+            }
+
+            Text("Signing in is optional. Guest browsing uses the default addons and shows popular movies and series on Home.")
+                .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.48))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private var aboutPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            groupTitle("About")
+            SettingsInfoRow(
+                icon: "info.circle.fill",
+                title: "Stremio Autoplay for Apple TV",
+                detail: "Version \(appVersion) (build \(appBuild))"
+            )
+            SettingsInfoRow(
+                icon: "checkmark.seal.fill",
+                title: "Ad-hoc signed build",
+                detail: "For a jailbroken Apple TV HD. GPL-3.0. Independent project, not affiliated with Stremio."
+            )
+            SettingsInfoRow(
+                icon: "hand.raised.fill",
+                title: "No Ko-fi pop-ups. No QR codes.",
+                detail: "No donation card opens on Home and no support codes appear in the app."
+            )
+            SettingsInfoRow(
+                icon: "exclamationmark.triangle.fill",
+                title: "Playback notes",
+                detail: "tvOS does not play raw torrents. Use a debrid addon such as Torrentio with Real-Debrid for direct links. AVPlayer plays MP4, MOV and HLS; MKV files may not play."
+            )
+        }
+    }
+
+    // MARK: - Helpers
+
+    private var appVersion: String {
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
+
+    private var appBuild: String {
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 13, weight: .heavy))
+            .tracking(1.4)
+            .foregroundStyle(.white.opacity(0.42))
+            .padding(.leading, 4)
+            .padding(.top, 2)
+    }
+
+    private func addonIcon(_ addon: Addon) -> String {
+        if addon.supports(resource: "stream", type: "movie") {
+            return "play.rectangle.fill"
+        }
+        if addon.supports(resource: "subtitles", type: "movie") {
+            return "captions.bubble.fill"
+        }
+        return "square.grid.2x2.fill"
+    }
+
+    private func addonDetail(_ addon: Addon) -> String {
+        var parts: [String] = []
+        if !addon.version.isEmpty {
+            parts.append("v\(addon.version)")
+        }
+        let resources = addon.resourceNames.joined(separator: ", ")
+        if !resources.isEmpty {
+            parts.append(resources)
+        }
+        return parts.joined(separator: "  ·  ")
     }
 }
+
+// MARK: - Category row
+
+struct SettingsCategoryRow: View {
+    let category: SettingsCategory
+    let selected: Bool
+    let focusBinding: FocusState<SettingsCategory?>.Binding
+    let highlightNamespace: Namespace.ID
+    var defaultFocusNamespace: Namespace.ID? = nil
+
+    var body: some View {
+        Group {
+            if let namespace = defaultFocusNamespace {
+                button.prefersDefaultFocus(true, in: namespace)
+            } else {
+                button
+            }
+        }
+    }
+
+    private var button: some View {
+        Button(action: {}) {
+            FocusReader { focused in
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11)
+                            .fill(Color.white.opacity(focused ? 0.18 : 0.08))
+                        Image(systemName: category.icon)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(focused ? Color.white : (selected ? Color.appPurpleLight : Color.white.opacity(0.68)))
+                    }
+                    .frame(width: 44, height: 44)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(category.title)
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.82))
+                        Text(category.subtitle)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.white.opacity(focused ? 0.78 : 0.45))
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white.opacity(focused ? 0.95 : 0.22))
+                }
+                .padding(.horizontal, 15)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(Color.white.opacity(selected ? 0.075 : 0.035))
+                        if focused {
+                            RoundedRectangle(cornerRadius: 18)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color.appPurple.opacity(0.84), Color.appPurple.opacity(0.42)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .matchedGeometryEffect(id: "settingsCategoryHighlight", in: highlightNamespace)
+                        }
+                    }
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(
+                            focused ? Color.appPurpleLight : Color.white.opacity(0.07),
+                            lineWidth: focused ? 2 : 1
+                        )
+                )
+                .scaleEffect(focused ? 1.02 : 1.0)
+                .animation(.focus, value: focused)
+            }
+        }
+        .buttonStyle(.selfFocus)
+        .focused(focusBinding, equals: category)
+    }
+}
+
+// MARK: - Information and action rows
+
+struct SettingsInfoRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.appPurple.opacity(0.18))
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.appPurpleLight)
+            }
+            .frame(width: 34, height: 34)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text(detail)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.56))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.055)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.06), lineWidth: 1))
+    }
+}
+
+struct SettingsActionRow: View {
+    enum Style {
+        case primary
+        case danger
+    }
+
+    let title: String
+    let detail: String
+    let icon: String
+    let style: Style
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            FocusReader { focused in
+                HStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(style == .danger ? Color.appRed.opacity(0.22) : Color.appPurple.opacity(0.30))
+                        Image(systemName: icon)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(style == .danger ? Color.appRed : Color.appPurpleLight)
+                    }
+                    .frame(width: 38, height: 38)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(style == .danger ? (focused ? Color.white : Color.appRed) : Color.white)
+                        Text(detail)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(style == .danger ? Color.white.opacity(focused ? 0.86 : 0.50) : Color.white.opacity(focused ? 0.86 : 0.54))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white.opacity(focused ? 0.92 : 0.28))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(
+                            style == .danger
+                                ? (focused ? Color.appRed.opacity(0.72) : Color.appRed.opacity(0.10))
+                                : (focused ? Color.appPurple.opacity(0.74) : Color.appPurple.opacity(0.16))
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(
+                            focused ? Color.white.opacity(0.90) : (style == .danger ? Color.appRed.opacity(0.30) : Color.appPurpleLight.opacity(0.35)),
+                            lineWidth: focused ? 2.5 : 1
+                        )
+                )
+                .scaleEffect(focused ? 1.012 : 1.0)
+                .animation(.focus, value: focused)
+            }
+        }
+        .buttonStyle(.selfFocus)
+    }
+}
+
+// MARK: - Country button
 
 struct CountryButton: View {
     let name: String
@@ -188,53 +694,45 @@ struct CountryButton: View {
     var body: some View {
         Button(action: action) {
             FocusReader { focused in
-                HStack(spacing: 8) {
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
+                HStack(spacing: 11) {
+                    ZStack {
+                        Circle()
+                            .fill(selected ? Color.appPurpleLight : Color.white.opacity(focused ? 0.18 : 0.08))
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundStyle(Color.appInk)
+                        }
                     }
+                    .frame(width: 24, height: 24)
+
                     Text(name)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.78))
                         .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white.opacity(selected || focused ? 1 : 0.76))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(selected ? Color.appPurple.opacity(focused ? 0.95 : 0.75) : Color.white.opacity(focused ? 0.18 : 0.07))
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(
+                            selected ? Color.appPurple.opacity(focused ? 0.86 : 0.64) :
+                                Color.white.opacity(focused ? 0.16 : 0.055)
+                        )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(
+                            focused ? Color.appPurpleLight : (selected ? Color.appPurpleLight.opacity(0.45) : Color.white.opacity(0.06)),
+                            lineWidth: focused ? 2.5 : 1
+                        )
                 )
-                .scaleEffect(focused ? 1.03 : 1.0)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .scaleEffect(focused ? 1.02 : 1.0)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
-    }
-}
-
-struct RuleLine: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "checkmark.seal.fill")
-                .foregroundStyle(Color.appPurpleLight)
-                .font(.system(size: 18))
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(detail)
-                    .font(.system(size: 16))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 }

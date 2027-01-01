@@ -99,6 +99,7 @@ struct SearchView: View {
                 .padding(.bottom, 60)
             }
         }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
         .onExitCommand { dismiss() }
         .task {
             try? await Task.sleep(nanoseconds: 250_000_000)

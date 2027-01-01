@@ -293,7 +293,7 @@ struct PlayerView: View {
                             Capsule().stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.18), lineWidth: focused ? 2.5 : 1)
                         )
                         .scaleEffect(focused ? 1.06 : 1.0)
-                        .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                        .animation(.focus, value: focused)
                 }
             }
             .buttonStyle(.selfFocus)

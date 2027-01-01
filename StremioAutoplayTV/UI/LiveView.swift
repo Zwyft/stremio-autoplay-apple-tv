@@ -125,6 +125,7 @@ struct LiveView: View {
                 .transition(.opacity)
             }
         }
+        .ignoresSafeArea(.container, edges: [.leading, .trailing])
         .onExitCommand {
             if guideOpen {
                 guideOpen = false
@@ -240,7 +241,7 @@ struct ChannelCard: View {
                         RoundedRectangle(cornerRadius: 10)
                             .fill(Color.white.opacity(0.08))
                         if channel.logo != nil {
-                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 180)
+                            RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 128)
                                 .frame(width: 64, height: 64)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 10))

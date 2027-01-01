@@ -2,6 +2,11 @@ import SwiftUI
 import UIKit
 import ImageIO
 
+extension Animation {
+    /// Short, quick focus move so cards react as soon as the remote moves.
+    static let focus = Animation.easeOut(duration: 0.16)
+}
+
 extension Color {
     static let appBackground = Color(red: 0.027, green: 0.024, blue: 0.059)
     static let appBackgroundRaised = Color(red: 0.10, green: 0.075, blue: 0.20)
@@ -24,7 +29,7 @@ final class RemoteImageCache {
     private let lock = NSLock()
 
     private init() {
-        cache.countLimit = 180
+        cache.countLimit = 240
         cache.totalCostLimit = 80 * 1024 * 1024
         URLCache.shared = URLCache(memoryCapacity: 24 * 1024 * 1024, diskCapacity: 160 * 1024 * 1024, diskPath: "stremio-autoplay-images")
     }
@@ -41,7 +46,7 @@ final class RemoteImageCache {
             if let existing = inFlight[key] {
                 return existing
             }
-            let created = Task.detached(priority: .utility) {
+            let created = Task.detached(priority: .userInitiated) {
                 return await RemoteImageCache.fetch(url: url, maxPixel: maxPixel)
             }
             inFlight[key] = created
@@ -115,10 +120,12 @@ struct RemoteImage: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    .transition(.opacity)
             } else if showsPlaceholder {
                 placeholder
             }
         }
+        .animation(.easeOut(duration: 0.14), value: image != nil)
         .task(id: "\(url?.absoluteString ?? "")#\(maxPixel)") {
             guard let url = url else { return }
             let key = "\(url.absoluteString)#\(maxPixel)"
@@ -261,7 +268,7 @@ struct FocusableCard<Content: View>: View {
                             .padding(-3)
                             .allowsHitTesting(false)
                     )
-                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -324,7 +331,7 @@ struct FocusPillButton<Label: View>: View {
                     .overlay(Capsule().stroke(border(focused), lineWidth: focused ? 3 : 1))
                     .scaleEffect(focused ? 1.06 : 1.0)
                     .opacity(isEnabled ? 1.0 : 0.42)
-                    .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -444,7 +451,7 @@ struct TopIconButton: View {
                     .background(Circle().fill(Color.white.opacity(focused ? 0.20 : 0.0)))
                     .overlay(Circle().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
                     .scaleEffect(focused ? 1.06 : 1.0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -473,7 +480,7 @@ struct TopTabButton: View {
                     )
                     .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 0.9 : 0.0), lineWidth: 2))
                     .scaleEffect(focused ? 1.04 : 1.0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                    .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -510,7 +517,7 @@ struct TopProfileButton: View {
                 .frame(width: 38, height: 38)
                 .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.25), lineWidth: focused ? 3 : 1))
                 .scaleEffect(focused ? 1.1 : 1.0)
-                .animation(.spring(response: 0.22, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)

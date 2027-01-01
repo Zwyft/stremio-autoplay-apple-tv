@@ -86,7 +86,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 64)
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .focusScope(focusScope)
         .task {
             if model.homeRows.isEmpty && !model.isLoadingHome {
@@ -265,7 +265,7 @@ struct ContinueCard: View {
     var body: some View {
         FocusableCard(cornerRadius: 12, focusedScale: 1.07, action: onSelect) {
             ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: safeURL(item.background ?? item.poster), contentMode: .fill, maxPixel: 800)
+                RemoteImage(url: safeURL(item.background ?? item.poster), contentMode: .fill, maxPixel: 400)
                     .frame(width: 320, height: 180)
                     .clipped()
                 LinearGradient(colors: [.clear, .black.opacity(0.84)], startPoint: .center, endPoint: .bottom)
@@ -373,7 +373,7 @@ struct LiveCircleCard: View {
                                 )
                             )
                         if let logo = logo {
-                            RemoteImage(url: logo, contentMode: .fit, maxPixel: 220)
+                            RemoteImage(url: logo, contentMode: .fit, maxPixel: 160)
                                 .frame(width: 96, height: 96)
                                 .clipShape(Circle())
                         } else if let systemImage = systemImage {
@@ -411,7 +411,7 @@ struct LiveCircleCard: View {
                     }
                 }
                 .padding(.bottom, 2)
-                .animation(.spring(response: 0.24, dampingFraction: 0.86), value: focused)
+                .animation(.focus, value: focused)
             }
         }
         .buttonStyle(.selfFocus)
@@ -451,7 +451,7 @@ struct CatalogCard: View {
         FocusableCard(cornerRadius: 12, focusedScale: 1.06, action: onSelect) {
             VStack(alignment: .leading, spacing: 9) {
                 ZStack(alignment: .topTrailing) {
-                    RemoteImage(url: item.posterURL, contentMode: .fill, maxPixel: 640)
+                    RemoteImage(url: item.posterURL, contentMode: .fill, maxPixel: 360)
                         .frame(width: 220, height: 330)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 12))
