@@ -279,14 +279,16 @@ struct FocusPillButton<Label: View>: View {
     var horizontalPadding: CGFloat = 22
     var verticalPadding: CGFloat = 12
     let defaultFocusNamespace: Namespace.ID?
+    let focusBinding: FocusState<Bool>.Binding?
     let action: () -> Void
     let label: () -> Label
 
-    init(kind: Kind = .glass, horizontalPadding: CGFloat = 22, verticalPadding: CGFloat = 12, defaultFocusNamespace: Namespace.ID? = nil, @ViewBuilder label: @escaping () -> Label, action: @escaping () -> Void) {
+    init(kind: Kind = .glass, horizontalPadding: CGFloat = 22, verticalPadding: CGFloat = 12, defaultFocusNamespace: Namespace.ID? = nil, focusBinding: FocusState<Bool>.Binding? = nil, @ViewBuilder label: @escaping () -> Label, action: @escaping () -> Void) {
         self.kind = kind
         self.horizontalPadding = horizontalPadding
         self.verticalPadding = verticalPadding
         self.defaultFocusNamespace = defaultFocusNamespace
+        self.focusBinding = focusBinding
         self.label = label
         self.action = action
     }
@@ -294,7 +296,17 @@ struct FocusPillButton<Label: View>: View {
     var body: some View {
         Group {
             if let namespace = defaultFocusNamespace {
-                button.prefersDefaultFocus(true, in: namespace)
+                focusableButton.prefersDefaultFocus(true, in: namespace)
+            } else {
+                focusableButton
+            }
+        }
+    }
+
+    private var focusableButton: some View {
+        Group {
+            if let focusBinding = focusBinding {
+                button.focused(focusBinding)
             } else {
                 button
             }

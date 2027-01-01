@@ -231,6 +231,7 @@ struct BestFitCard: View {
     let best: RankedStream
     let focusNamespace: Namespace.ID
     let action: () -> Void
+    @FocusState private var bestFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -271,7 +272,13 @@ struct BestFitCard: View {
             }
         }
         .buttonStyle(.selfFocus)
+        .focused($bestFocused)
         .prefersDefaultFocus(true, in: focusNamespace)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                bestFocused = true
+            }
+        }
     }
 }
 

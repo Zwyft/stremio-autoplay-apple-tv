@@ -17,6 +17,7 @@ struct DetailView: View {
     @State private var selectedVideo: MetaVideo?
     @State private var playRoute: PlayRoute?
     @State private var didAutoOpen = false
+    @FocusState private var playFocused: Bool
     @Namespace private var focusScope
 
     init(item: CatalogItem, autoPlay: Bool) {
@@ -129,7 +130,7 @@ struct DetailView: View {
                         }
 
                         HStack(spacing: 14) {
-                            FocusPillButton(kind: .primary, horizontalPadding: 28, verticalPadding: 13, defaultFocusNamespace: focusScope) {
+                            FocusPillButton(kind: .primary, horizontalPadding: 28, verticalPadding: 13, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
                                 Label(playTitle, systemImage: "play.fill")
                                     .font(.system(size: 22, weight: .bold))
                             } action: {
@@ -217,6 +218,19 @@ struct DetailView: View {
             if autoPlay && !didAutoOpen {
                 didAutoOpen = true
                 openStreams(autoplay: true)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    if display.type != "series" || selectedVideo != nil {
+                        playFocused = true
+                    }
+                }
+            }
+        }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                if display.type != "series" || selectedVideo != nil {
+                    playFocused = true
+                }
             }
         }
         .fullScreenCover(item: $playRoute) { route in

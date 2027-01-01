@@ -19,7 +19,6 @@ struct HomeView: View {
     @State private var route: HomeRoute?
     @State private var liveRoute: LiveRoute?
     @State private var liveChannel: LiveChannel?
-    @Environment(\.resetFocus) private var resetFocus
     @Namespace private var focusScope
 
     var body: some View {
@@ -97,12 +96,6 @@ struct HomeView: View {
                 Task { await model.loadLivePreview() }
             }
         }
-        .onChange(of: model.homeRows.first?.items.first?.id) { _, newValue in
-            guard newValue != nil else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                resetFocus(in: focusScope)
-            }
-        }
         .fullScreenCover(item: $route) { route in
             DetailView(item: route.item, autoPlay: route.autoPlay)
         }
@@ -120,6 +113,7 @@ struct HeroView: View {
     let focusScope: Namespace.ID
     let onPlay: () -> Void
     let onOpen: () -> Void
+    @FocusState private var playFocused: Bool
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -178,7 +172,7 @@ struct HeroView: View {
                 }
 
                 HStack(spacing: 14) {
-                    FocusPillButton(kind: .primary, horizontalPadding: 28, verticalPadding: 13, defaultFocusNamespace: focusScope) {
+                    FocusPillButton(kind: .primary, horizontalPadding: 28, verticalPadding: 13, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
                         Label("Play", systemImage: "play.fill")
                             .font(.system(size: 22, weight: .bold))
                     } action: {
@@ -201,6 +195,11 @@ struct HeroView: View {
         .frame(height: 550)
         .clipped()
         .focusSection()
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                playFocused = true
+            }
+        }
     }
 }
 
