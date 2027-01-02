@@ -28,6 +28,8 @@ struct RootView: View {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-showSignIn") {
                     SignInView()
+                } else if ProcessInfo.processInfo.arguments.contains("-showPlayer") {
+                    PlayerSmokeHarness()
                 } else {
                     MainTabsView()
                 }
@@ -42,6 +44,25 @@ struct RootView: View {
         }
     }
 }
+
+#if DEBUG
+struct PlayerSmokeHarness: View {
+    private let stream = StreamSource(
+        addonName: "Smoke Test",
+        name: "Smoke Test",
+        title: "VLC player check",
+        url: URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"),
+        infoHash: nil,
+        fileIdx: nil,
+        filename: nil,
+        subtitles: []
+    )
+
+    var body: some View {
+        PlayerView(stream: stream, title: "VLC Player Smoke Test", isLive: false, request: nil, onExit: {})
+    }
+}
+#endif
 
 struct MainTabsView: View {
     @EnvironmentObject var model: AppModel
@@ -69,6 +90,7 @@ struct MainTabsView: View {
                 .zIndex(10)
         }
         .background(Color.appBackground.ignoresSafeArea())
+        .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .fullScreenCover(isPresented: $showSearch) {
             SearchView()
         }

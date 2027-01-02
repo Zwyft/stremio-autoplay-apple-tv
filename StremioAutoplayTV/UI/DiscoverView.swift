@@ -8,17 +8,17 @@ struct DiscoverView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Discover")
-                        .font(.system(size: 46, weight: .heavy))
+                        .font(.system(size: 50, weight: .heavy))
                         .foregroundStyle(.white)
                     Text("Live TV, Sports and popular catalogs in one place.")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: 24, weight: .medium))
                         .foregroundStyle(.white.opacity(0.60))
                 }
-                .padding(.horizontal, 62)
+                .padding(.horizontal, 48)
 
-                HStack(spacing: 20) {
+                HStack(spacing: 24) {
                     DiscoverHubCard(
                         title: "Live TV",
                         subtitle: liveSubtitle,
@@ -36,7 +36,7 @@ struct DiscoverView: View {
                         liveRoute = .sports
                     }
                 }
-                .padding(.horizontal, 62)
+                .padding(.horizontal, 48)
                 .focusSection()
 
                 if model.isLoadingHome && model.homeRows.isEmpty {
@@ -46,7 +46,7 @@ struct DiscoverView: View {
                             .font(.system(size: 22, weight: .medium))
                             .foregroundStyle(.white.opacity(0.70))
                     }
-                    .padding(.horizontal, 62)
+                    .padding(.horizontal, 48)
                 }
 
                 ForEach(model.homeRows) { row in
@@ -59,7 +59,7 @@ struct DiscoverView: View {
                     Text(model.homeMessage ?? "No catalogs are available yet.")
                         .font(.system(size: 21, weight: .medium))
                         .foregroundStyle(.white.opacity(0.65))
-                        .padding(.horizontal, 62)
+                        .padding(.horizontal, 48)
                 }
             }
             .padding(.top, 122)
@@ -106,17 +106,17 @@ struct DiscoverHubCard: View {
                             )
                         )
                     Image(systemName: systemImage)
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.system(size: 32, weight: .bold))
                         .foregroundStyle(.white)
                 }
-                .frame(width: 72, height: 72)
+                .frame(width: 82, height: 82)
 
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(title)
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(.white)
                     Text(subtitle)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineLimit(2)
                 }
@@ -125,8 +125,8 @@ struct DiscoverHubCard: View {
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(.white.opacity(0.55))
             }
-            .padding(22)
-            .frame(width: 430, height: 136, alignment: .leading)
+            .padding(26)
+            .frame(width: 520, height: 150, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 20)
                     .fill(

@@ -72,7 +72,7 @@ struct LiveView: View {
                                 .font(.system(size: 22, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.72))
                         }
-                        .padding(.horizontal, 62)
+                        .padding(.horizontal, 48)
                         .padding(.top, 20)
                     } else if channels.isEmpty {
                         VStack(alignment: .leading, spacing: 14) {
@@ -89,18 +89,18 @@ struct LiveView: View {
                                 Task { await reload() }
                             }
                         }
-                        .padding(.horizontal, 62)
+                        .padding(.horizontal, 48)
                         .padding(.top, 10)
                         .focusSection()
                     } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 330, maximum: 350), spacing: 20)], alignment: .leading, spacing: 20) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 252, maximum: 252), spacing: 26)], alignment: .leading, spacing: 26) {
                             ForEach(channels) { channel in
                                 ChannelCard(channel: channel, guide: guide) {
                                     playing = channel
                                 }
                             }
                         }
-                        .padding(.horizontal, 62)
+                        .padding(.horizontal, 48)
                         .padding(.bottom, 64)
                         .focusSection()
                     }
@@ -125,7 +125,7 @@ struct LiveView: View {
                 .transition(.opacity)
             }
         }
-        .ignoresSafeArea(.container, edges: [.leading, .trailing])
+        .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand {
             if guideOpen {
                 guideOpen = false
@@ -159,54 +159,45 @@ struct LiveView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 9) {
-                        Circle().fill(Color.appRed).frame(width: 10, height: 10)
-                        Text(isSports ? "SPORTS" : "LIVE")
-                            .font(.system(size: 17, weight: .heavy))
-                            .tracking(1.6)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Circle().fill(Color.appRed).frame(width: 12, height: 12)
+                    Text(isSports ? "SPORTS" : "LIVE")
+                        .font(.system(size: 22, weight: .heavy))
+                        .tracking(2.0)
+                    Text("\(channels.count) channels")
+                        .font(.system(size: 22, weight: .medium))
+                    if !isSports {
                         Text("·")
-                        Text("\(channels.count) channels")
-                            .font(.system(size: 17, weight: .medium))
-                        if !isSports {
-                            Text("·")
-                            Text(IPTVService.countryName(model.liveCountry))
-                                .font(.system(size: 17, weight: .medium))
-                        }
+                        Text(IPTVService.countryName(model.liveCountry))
+                            .font(.system(size: 22, weight: .medium))
                     }
-                    .foregroundStyle(.white.opacity(0.72))
-
-                    Text(isSports ? "SPORTS" : "ALL CHANNELS")
-                        .font(.system(size: 58, weight: .heavy))
-                        .foregroundStyle(.white)
-
-                    Text(isSports ? "Sports channels from iptv-org in English-speaking countries." : "Free channels from iptv-org. Select a channel to watch. Open the TV Guide for what is on now and next.")
-                        .font(.system(size: 19))
-                        .foregroundStyle(.white.opacity(0.65))
                 }
-                Spacer()
-                FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
-                    Label("Close", systemImage: "xmark")
-                        .font(.system(size: 17, weight: .semibold))
-                } action: {
-                    dismiss()
-                }
+                .foregroundStyle(.white.opacity(0.72))
+
+                Text(isSports ? "SPORTS" : "ALL CHANNELS")
+                    .font(.system(size: 88, weight: .heavy))
+                    .foregroundStyle(.white)
+
+                Text(isSports ? "Sports channels from iptv-org in English-speaking countries." : "Free channels from iptv-org. Select a channel to watch. Open the TV Guide for what is on now and next.")
+                    .font(.system(size: 24, weight: .regular))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .frame(maxWidth: 1400, alignment: .leading)
             }
 
-            HStack(spacing: 14) {
-                FocusPillButton(kind: .primary) {
+            HStack(spacing: 16) {
+                FocusPillButton(kind: .primary, horizontalPadding: 26, verticalPadding: 14) {
                     Label("TV Guide", systemImage: "calendar")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(.system(size: 23, weight: .bold))
                 } action: {
                     guideOpen = true
                 }
                 .disabled(channels.isEmpty)
 
-                FocusPillButton(kind: .glass) {
+                FocusPillButton(kind: .glass, horizontalPadding: 26, verticalPadding: 14) {
                     Label("Reload", systemImage: "arrow.clockwise")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 23, weight: .semibold))
                 } action: {
                     Task { await reload() }
                 }
@@ -215,8 +206,8 @@ struct LiveView: View {
             .padding(.top, 2)
             .focusSection()
         }
-        .padding(.horizontal, 62)
-        .padding(.top, 34)
+        .padding(.horizontal, 48)
+        .padding(.top, 116)
     }
 
     private func reload() async {
@@ -234,68 +225,63 @@ struct ChannelCard: View {
     let action: () -> Void
 
     var body: some View {
-        FocusableCard(cornerRadius: 16, focusedScale: 1.04, action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 13) {
+        FocusableCard(cornerRadius: 18, focusedScale: 1.05, action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10)
                             .fill(Color.white.opacity(0.08))
                         if channel.logo != nil {
                             RemoteImage(url: channel.logo, contentMode: .fit, maxPixel: 128)
-                                .frame(width: 64, height: 64)
+                                .frame(width: 54, height: 54)
                                 .clipped()
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         } else {
                             Text(channel.initials)
-                                .font(.system(size: 22, weight: .heavy))
+                                .font(.system(size: 20, weight: .heavy))
                                 .foregroundStyle(Color.appPurpleLight)
                         }
                     }
-                    .frame(width: 64, height: 64)
+                    .frame(width: 54, height: 54)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(channel.name)
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Text(channel.group.isEmpty ? "Live" : channel.group)
-                            .font(.system(size: 14))
-                            .foregroundStyle(.white.opacity(0.5))
-                            .lineLimit(1)
-                    }
+                    Text(channel.name)
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
 
                 if let current = guide.current(for: channel) {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Circle().fill(Color.appRed).frame(width: 6, height: 6)
-                            Text("NOW \(AppFormat.time.string(from: current.start))")
-                                .font(.system(size: 12, weight: .bold))
+                            Text("NOW")
+                                .font(.system(size: 14, weight: .heavy))
                                 .foregroundStyle(.white.opacity(0.62))
                             Text(current.title)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
                                 .lineLimit(1)
                         }
                         if let next = guide.next(for: channel) {
-                            Text("Next: \(next.title) · \(AppFormat.time.string(from: next.start))")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.white.opacity(0.48))
+                            Text("Next: \(next.title)")
+                                .font(.system(size: 15))
+                                .foregroundStyle(.white.opacity(0.50))
                                 .lineLimit(1)
                         }
                     }
                 } else {
                     Text(guide.isEmpty ? "TV guide loads after channels" : "No TV guide data")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.42))
+                        .lineLimit(1)
                 }
             }
-            .padding(16)
-            .frame(width: 334, height: 150, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Color.appBackgroundRaised.opacity(0.62)))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .padding(15)
+            .frame(width: 252, height: 142, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color.appBackgroundRaised.opacity(0.66)))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
     }
 }

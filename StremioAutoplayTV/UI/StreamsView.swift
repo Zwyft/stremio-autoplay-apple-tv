@@ -12,6 +12,7 @@ struct StreamsView: View {
     @State private var errorText: String?
     @State private var notice: String?
     @State private var playing: RankedStream?
+    @State private var selectedAddon: String?
     @State private var didAutoPlay = false
     @State private var didLoad = false
     @Namespace private var listScope
@@ -22,12 +23,9 @@ struct StreamsView: View {
             if let playing = playing {
                 PlayerView(stream: playing.stream, title: request.fullTitle, isLive: false, request: request) {
                     self.playing = nil
-                    if autoplay && didAutoPlay {
-                        dismiss()
-                    }
                 }
             } else {
-                streamList
+                streamBrowser
             }
         }
         .ignoresSafeArea(.container, edges: [.leading, .trailing])
@@ -59,142 +57,250 @@ struct StreamsView: View {
         loading = false
     }
 
-    private var streamList: some View {
-        ZStack {
-            RemoteImage(url: safeURL(request.background ?? request.poster), contentMode: .fill, maxPixel: 1400)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .opacity(0.30)
-            LinearGradient(
-                colors: [Color.appBackground.opacity(0.68), Color.appBackground.opacity(0.94)],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .ignoresSafeArea()
+    // MARK: - Addon filters
 
-            HStack(alignment: .top, spacing: 30) {
-                leftColumn
-                rightPanel
-            }
-            .padding(.horizontal, 46)
-            .padding(.top, 30)
-            .padding(.bottom, 30)
+    private struct AddonFilter: Identifiable {
+        let name: String
+        let count: Int
+        var id: String { name }
+    }
+
+    private struct StreamGroup: Identifiable {
+        let name: String
+        let items: [RankedStream]
+        var id: String { name }
+    }
+
+    private func groupName(for stream: StreamSource) -> String {
+        let firstLine = stream.name.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !firstLine.isEmpty { return firstLine }
+        return stream.addonName.isEmpty ? "Streams" : stream.addonName
+    }
+
+    private var addonFilters: [AddonFilter] {
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for item in ranked {
+            let key = groupName(for: item.stream)
+            if counts[key] == nil { order.append(key) }
+            counts[key, default: 0] += 1
         }
-        .focusScope(listScope)
+        return order.map { AddonFilter(name: $0, count: counts[$0] ?? 0) }
+    }
+
+    private var visibleGroups: [StreamGroup] {
+        var order: [String] = []
+        var buckets: [String: [RankedStream]] = [:]
+        for item in ranked {
+            let key = groupName(for: item.stream)
+            if let selected = selectedAddon, key != selected { continue }
+            if buckets[key] == nil { order.append(key) }
+            buckets[key, default: []].append(item)
+        }
+        return order.map { StreamGroup(name: $0, items: buckets[$0] ?? []) }
+    }
+
+    private var metaLine: String {
+        if let episode = request.episodeLabel, !episode.isEmpty {
+            return episode
+        }
+        if request.runtimeMinutes > 0 {
+            return "\(Int(request.runtimeMinutes)) min"
+        }
+        return request.type == "series" ? "Series" : "Movie"
+    }
+
+    // MARK: - Stream browser
+
+    private var streamBrowser: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .trailing) {
+                backdrop
+                sheet
+                    .frame(width: min(960, geo.size.width - 120))
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+        }
+        .ignoresSafeArea()
         .onExitCommand { dismiss() }
     }
 
-    private var leftColumn: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
-                Label("Back", systemImage: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-            } action: {
-                dismiss()
-            }
-
-            RemoteImage(url: safeURL(request.poster), contentMode: .fill, maxPixel: 400)
-                .frame(width: 250, height: 375)
+    private var backdrop: some View {
+        ZStack(alignment: .topLeading) {
+            RemoteImage(url: safeURL(request.background ?? request.poster), contentMode: .fill, maxPixel: 1600)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(0.4), radius: 12, x: 0, y: 8)
+                .opacity(0.42)
+            LinearGradient(
+                colors: [Color.black.opacity(0.34), Color.appBackground.opacity(0.72), Color.appBackground.opacity(0.94)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
 
-            Text(request.title)
-                .font(.system(size: 32, weight: .heavy))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
-
-            if let episode = request.episodeLabel, !episode.isEmpty {
-                Text(episode)
-                    .font(.system(size: 21, weight: .bold))
-                    .foregroundStyle(Color.appGold)
+            VStack(alignment: .leading, spacing: 16) {
+                if let poster = safeURL(request.poster) {
+                    RemoteImage(url: poster, contentMode: .fill, maxPixel: 440)
+                        .frame(width: 220, height: 330)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.45), radius: 16, x: 0, y: 10)
+                }
+                Text(request.title)
+                    .font(.system(size: 44, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: 760, alignment: .leading)
+                Text(metaLine)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.62))
             }
-
-            Text(autoplay ? "Picking the best stream for this TV." : "\(ranked.count) streams")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.white.opacity(0.58))
-            Spacer(minLength: 10)
+            .padding(.leading, 48)
+            .padding(.top, 148)
+            .frame(maxWidth: 820, alignment: .leading)
+            .allowsHitTesting(false)
         }
-        .frame(width: 400, alignment: .leading)
-        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Streams")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.62))
+                .padding(.top, 42)
+            Text(request.title)
+                .font(.system(size: 36, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.top, 4)
+            Text(metaLine)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(.white.opacity(0.62))
+                .lineLimit(1)
+                .padding(.top, 6)
+
+            filterChips
+                .padding(.top, 22)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                listContent
+            }
+            .padding(.top, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(.horizontal, 52)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(red: 0.115, green: 0.090, blue: 0.20).opacity(0.97),
+                    Color(red: 0.060, green: 0.050, blue: 0.105).opacity(0.98)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 40, bottomLeadingRadius: 40))
+        .overlay(
+            UnevenRoundedRectangle(topLeadingRadius: 40, bottomLeadingRadius: 40)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.55), radius: 34, x: -12, y: 0)
+        .focusScope(listScope)
+    }
+
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                StreamFilterChip(title: "All", count: ranked.count, selected: selectedAddon == nil) {
+                    selectedAddon = nil
+                }
+                ForEach(addonFilters) { filter in
+                    StreamFilterChip(title: filter.name, count: filter.count, selected: selectedAddon == filter.name) {
+                        selectedAddon = selectedAddon == filter.name ? nil : filter.name
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+            .padding(.trailing, 12)
+        }
+        .scrollClipDisabled()
         .focusSection()
     }
 
-    private var rightPanel: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Streams")
-                    .font(.system(size: 40, weight: .heavy))
-                    .foregroundStyle(.white)
-                Text(request.fullTitle)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(2)
-
-                if loading {
-                    HStack(spacing: 14) {
-                        ProgressView()
-                        Text(autoplay ? "Choosing the best stream…" : "Loading streams…")
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                    }
-                    .padding(.top, 24)
+    @ViewBuilder
+    private var listContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if loading {
+                HStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.15)
+                    Text(autoplay ? "Choosing the best stream…" : "Loading streams…")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.82))
                 }
+                .padding(.top, 36)
+                .padding(.leading, 4)
+            }
 
-                if let errorText = errorText, !errorText.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(errorText)
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .fixedSize(horizontal: false, vertical: true)
-                        FocusPillButton(kind: .primary) {
-                            Text("Back to details")
-                                .font(.system(size: 19, weight: .bold))
-                        } action: {
-                            dismiss()
-                        }
-                    }
-                    .padding(22)
-                    .frame(maxWidth: 800, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.065)))
-                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.08), lineWidth: 1))
-                    .padding(.top, 8)
-                    .focusSection()
-                }
-
-                if let notice = notice, !notice.isEmpty {
-                    Text(notice)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Color.appGold)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color.appGold.opacity(0.12)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.appGold.opacity(0.24), lineWidth: 1))
+            if let errorText = errorText, !errorText.isEmpty {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(errorText)
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.84))
                         .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if let best = best, !loading {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Best fit for this TV")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(Color.appPurpleLight)
-                        BestFitCard(best: best, focusNamespace: listScope) {
-                            play(best)
-                        }
+                    FocusPillButton(kind: .primary) {
+                        Text("Back to details")
+                            .font(.system(size: 22, weight: .bold))
+                    } action: {
+                        dismiss()
                     }
-                    .padding(.bottom, 4)
-                    .focusSection()
                 }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Color.white.opacity(0.065)))
+                .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .padding(.top, 8)
+                .focusSection()
+            }
 
-                if !ranked.isEmpty && !loading {
-                    LazyVStack(spacing: 10) {
-                        ForEach(ranked) { item in
-                            StreamRow(
-                                item: item,
-                                defaultFocusNamespace: (best == nil && item.id == ranked.first?.id) ? listScope : nil
-                            ) {
+            if let notice = notice, !notice.isEmpty {
+                Text(notice)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Color.appGold)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(Color.appGold.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.appGold.opacity(0.26), lineWidth: 1))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let best = best, !loading, selectedAddon == nil {
+                BestFitCard(best: best, focusNamespace: listScope) {
+                    play(best)
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 4)
+                .focusSection()
+            }
+
+            if !ranked.isEmpty && !loading {
+                ForEach(visibleGroups) { group in
+                    VStack(alignment: .leading, spacing: 10) {
+                        if selectedAddon == nil {
+                            Text(group.name)
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.62))
+                                .padding(.top, 10)
+                                .padding(.leading, 4)
+                        }
+                        ForEach(group.items) { item in
+                            StreamRow(item: item) {
                                 play(item)
                             }
                         }
@@ -202,23 +308,58 @@ struct StreamsView: View {
                     .focusSection()
                 }
             }
-            .padding(.leading, 30)
-            .padding(.trailing, 24)
-            .padding(.top, 26)
-            .padding(.bottom, 44)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 24).fill(Color.appBackgroundRaised.opacity(0.62)))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .padding(.bottom, 44)
     }
 
     private func play(_ item: RankedStream) {
         guard item.stream.url != nil else {
-            notice = "This stream is a torrent with no direct video link. tvOS cannot play raw torrents. Add a debrid service to Torrentio, such as Real-Debrid, to get direct links."
+            notice = "This stream is a torrent with no direct video link. Add a debrid service to Torrentio, such as Real-Debrid, to get direct links."
             return
         }
         notice = nil
         playing = item
+    }
+}
+
+struct StreamFilterChip: View {
+    let title: String
+    let count: Int
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            FocusReader { focused in
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.system(size: 24, weight: .semibold))
+                        .lineLimit(1)
+                    Text("\(count)")
+                        .font(.system(size: 20, weight: .semibold))
+                        .opacity(0.62)
+                }
+                .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.82))
+                .padding(.horizontal, 26)
+                .padding(.vertical, 13)
+                .background(
+                    Capsule().fill(
+                        focused ? Color.appPurple.opacity(0.86) :
+                            (selected ? Color.white.opacity(0.16) : Color.white.opacity(0.06))
+                    )
+                )
+                .overlay(
+                    Capsule().stroke(
+                        focused ? Color.white.opacity(0.92) :
+                            (selected ? Color.white.opacity(0.32) : Color.white.opacity(0.08)),
+                        lineWidth: focused ? 2.5 : 1
+                    )
+                )
+                .scaleEffect(focused ? 1.05 : 1.0)
+                .animation(.focus, value: focused)
+            }
+        }
+        .buttonStyle(.selfFocus)
     }
 }
 
@@ -231,38 +372,51 @@ struct BestFitCard: View {
     var body: some View {
         Button(action: action) {
             FocusReader { focused in
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 9) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
                         Image(systemName: "play.fill")
-                            .font(.system(size: 16, weight: .bold))
-                        Text("Play best stream")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 23, weight: .bold))
+                            .foregroundStyle(Color.appPurpleLight)
+                        Text("Best fit for this TV")
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.white)
                     }
-                    .foregroundStyle(.white)
                     Text(best.summary)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.84))
-                    Text(best.facts)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.60))
+                        .font(.system(size: 25, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.90))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    HStack(spacing: 16) {
+                        Text(best.facts)
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.68))
+                        Text(best.meta)
+                            .font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.52))
+                    }
+                    .lineLimit(1)
                 }
-                .padding(20)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 16)
+                    RoundedRectangle(cornerRadius: 18)
                         .fill(
                             LinearGradient(
-                                colors: [Color.appPurple.opacity(focused ? 0.56 : 0.40), Color.appBackgroundRaised.opacity(0.78)],
+                                colors: [
+                                    focused ? Color.appPurple.opacity(0.82) : Color.appPurple.opacity(0.32),
+                                    focused ? Color.appPurple.opacity(0.52) : Color.appBackgroundRaised.opacity(0.80)
+                                ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(focused ? Color.white.opacity(0.92) : Color.appPurpleLight.opacity(0.55), lineWidth: focused ? 3 : 1)
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(focused ? Color.white.opacity(0.95) : Color.appPurpleLight.opacity(0.42), lineWidth: focused ? 3 : 1)
                 )
-                .scaleEffect(focused ? 1.025 : 1.0)
+                .scaleEffect(focused ? 1.018 : 1.0)
                 .animation(.focus, value: focused)
             }
         }
@@ -279,7 +433,6 @@ struct BestFitCard: View {
 
 struct StreamRow: View {
     let item: RankedStream
-    let defaultFocusNamespace: Namespace.ID?
     let action: () -> Void
 
     private var addonTitle: String {
@@ -287,72 +440,64 @@ struct StreamRow: View {
     }
 
     var body: some View {
-        Group {
-            if let namespace = defaultFocusNamespace {
-                button.prefersDefaultFocus(true, in: namespace)
-            } else {
-                button
-            }
-        }
-    }
-
-    private var button: some View {
         Button(action: action) {
             FocusReader { focused in
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(addonTitle)
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
+                            .font(.system(size: 27, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.96))
                             .lineLimit(1)
-                        Spacer()
-                        if item.eligible && item.playable {
+                        Spacer(minLength: 8)
+                        if item.eligible && item.playable && item.stream.url != nil {
                             Text("Best fit")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundStyle(Color.appInk)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
                                 .background(Capsule().fill(Color.appGold))
-                        } else if !item.playable {
+                        } else if item.stream.url == nil {
                             Text("Torrent only")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.7))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.white.opacity(0.12)))
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.76))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color.white.opacity(0.13)))
                         }
                     }
                     Text(item.stream.title)
-                        .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.76))
-                        .lineLimit(3)
+                        .font(.system(size: 25, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(4)
                         .multilineTextAlignment(.leading)
-                    HStack(spacing: 12) {
+                    HStack(spacing: 16) {
                         Text(item.facts)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.66))
                         Text(item.meta)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(.white.opacity(0.50))
                     }
+                    .lineLimit(1)
                     if let warning = item.warning, !warning.isEmpty {
                         Text(warning)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(item.eligible ? Color.appGold : Color.appRed.opacity(0.95))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(item.eligible ? Color.appGold : Color(red: 1.0, green: 0.48, blue: 0.48))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(18)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 17)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(focused ? Color.appPurple.opacity(0.44) : Color.white.opacity(0.065))
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(focused ? Color.appPurple.opacity(0.78) : Color.white.opacity(0.055))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(focused ? Color.appPurpleLight : Color.white.opacity(0.06), lineWidth: focused ? 2 : 1)
+                    RoundedRectangle(cornerRadius: 18)
+                        .stroke(focused ? Color.white.opacity(0.95) : Color.white.opacity(0.06), lineWidth: focused ? 3 : 1)
                 )
-                .scaleEffect(focused ? 1.01 : 1.0)
+                .scaleEffect(focused ? 1.015 : 1.0)
                 .animation(.focus, value: focused)
             }
         }

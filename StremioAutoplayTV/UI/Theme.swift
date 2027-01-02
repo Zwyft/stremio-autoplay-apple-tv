@@ -8,16 +8,16 @@ extension Animation {
 }
 
 extension Color {
-    static let appBackground = Color(red: 0.027, green: 0.024, blue: 0.059)
-    static let appBackgroundRaised = Color(red: 0.10, green: 0.075, blue: 0.20)
-    static let appPurple = Color(red: 0.357, green: 0.294, blue: 0.878)
-    static let appPurpleLight = Color(red: 0.61, green: 0.56, blue: 1.0)
+    static let appBackground = Color(red: 0.047, green: 0.043, blue: 0.067)
+    static let appBackgroundRaised = Color(red: 0.10, green: 0.085, blue: 0.17)
+    static let appPurple = Color(red: 0.549, green: 0.361, blue: 1.0)
+    static let appPurpleLight = Color(red: 0.718, green: 0.580, blue: 1.0)
     static let appGold = Color(red: 0.93, green: 0.79, blue: 0.49)
     static let appGoldBright = Color(red: 1.0, green: 0.90, blue: 0.72)
     static let appPanel = Color.white.opacity(0.075)
     static let appPanelStrong = Color.white.opacity(0.14)
     static let appRed = Color(red: 0.96, green: 0.24, blue: 0.30)
-    static let appInk = Color(red: 0.09, green: 0.075, blue: 0.06)
+    static let appInk = Color(red: 0.071, green: 0.067, blue: 0.102)
 }
 
 // MARK: - Image loading and cache
@@ -278,6 +278,7 @@ struct FocusableCard<Content: View>: View {
 struct FocusPillButton<Label: View>: View {
     enum Kind {
         case primary
+        case white
         case glass
     }
 
@@ -341,14 +342,16 @@ struct FocusPillButton<Label: View>: View {
         switch kind {
         case .primary:
             return focused ? Color.appGoldBright : Color.appGold
+        case .white:
+            return focused ? Color.white : Color.white.opacity(0.93)
         case .glass:
-            return focused ? Color.appPurple.opacity(0.58) : Color.white.opacity(0.10)
+            return focused ? Color.appPurple.opacity(0.78) : Color.white.opacity(0.10)
         }
     }
 
     private func foreground(_ focused: Bool) -> Color {
         switch kind {
-        case .primary:
+        case .primary, .white:
             return Color.appInk
         case .glass:
             return Color.white.opacity(focused ? 1.0 : 0.92)
@@ -357,9 +360,9 @@ struct FocusPillButton<Label: View>: View {
 
     private func border(_ focused: Bool) -> Color {
         if focused {
-            return kind == .primary ? Color.white.opacity(0.95) : Color.appPurpleLight
+            return kind == .glass ? Color.appPurpleLight : Color.white.opacity(0.95)
         }
-        return kind == .primary ? Color.white.opacity(0.25) : Color.white.opacity(0.18)
+        return kind == .glass ? Color.white.opacity(0.18) : Color.white.opacity(0.25)
     }
 }
 
@@ -378,51 +381,57 @@ struct TopBar: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 132)
+            .frame(height: 150)
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 
-            HStack(spacing: 12) {
-                HStack(spacing: 2) {
+            HStack(spacing: 14) {
+                HStack(spacing: 0) {
                     TopIconButton(systemImage: "slider.horizontal.3", label: "Settings", action: onSettings)
+                    Spacer(minLength: 0)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.16))
+                        .frame(width: 1, height: 28)
+                    Spacer(minLength: 0)
                     TopIconButton(systemImage: "magnifyingglass", label: "Search", action: onSearch)
                 }
-                .padding(5)
+                .padding(.horizontal, 18)
+                .frame(width: 232, height: 68)
                 .background(Capsule().fill(Color.black.opacity(0.34)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
 
                 Spacer(minLength: 10)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 14) {
                     ForEach(AppTab.allCases) { item in
                         TopTabButton(title: item.rawValue, selected: tab == item) {
                             tab = item
                         }
                     }
                 }
-                .padding(5)
+                .padding(6)
                 .background(Capsule().fill(Color.black.opacity(0.34)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
 
                 Spacer(minLength: 10)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     TimelineView(.periodic(from: Date(), by: 30)) { context in
                         Text(AppFormat.time.string(from: context.date))
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 36, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(.white.opacity(0.92))
                     }
                     TopProfileButton(isSignedIn: model.isSignedIn, initial: profileInitial, action: onSettings)
                 }
-                .padding(.leading, 18)
-                .padding(.trailing, 5)
-                .padding(.vertical, 5)
+                .padding(.leading, 24)
+                .padding(.trailing, 6)
+                .frame(height: 68)
                 .background(Capsule().fill(Color.black.opacity(0.34)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
             }
-            .padding(.horizontal, 42)
-            .padding(.top, 22)
+            .padding(.horizontal, 40)
+            .padding(.top, 16)
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .focusSection()
@@ -445,9 +454,9 @@ struct TopIconButton: View {
         Button(action: action) {
             FocusReader { focused in
                 Image(systemName: systemImage)
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 27, weight: .semibold))
                     .foregroundStyle(.white.opacity(focused ? 1.0 : 0.86))
-                    .frame(width: 46, height: 46)
+                    .frame(width: 54, height: 54)
                     .background(Circle().fill(Color.white.opacity(focused ? 0.20 : 0.0)))
                     .overlay(Circle().stroke(Color.appPurpleLight.opacity(focused ? 1.0 : 0.0), lineWidth: 2))
                     .scaleEffect(focused ? 1.06 : 1.0)
@@ -468,14 +477,14 @@ struct TopTabButton: View {
         Button(action: action) {
             FocusReader { focused in
                 Text(title)
-                    .font(.system(size: 20, weight: selected ? .bold : .medium))
-                    .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.68))
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 10)
+                    .font(.system(size: 32, weight: selected ? .bold : .regular))
+                    .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.72))
+                    .padding(.horizontal, 40)
+                    .padding(.vertical, 8)
                     .background(
                         Capsule().fill(
-                            selected ? Color.white.opacity(focused ? 0.26 : 0.17) :
-                                (focused ? Color.white.opacity(0.14) : Color.clear)
+                            selected ? Color.white.opacity(focused ? 0.26 : 0.18) :
+                                (focused ? Color.white.opacity(0.16) : Color.clear)
                         )
                     )
                     .overlay(Capsule().stroke(Color.appPurpleLight.opacity(focused ? 0.9 : 0.0), lineWidth: 2))
@@ -506,15 +515,15 @@ struct TopProfileButton: View {
                         )
                     if isSignedIn {
                         Text(initial)
-                            .font(.system(size: 17, weight: .heavy))
+                            .font(.system(size: 24, weight: .heavy))
                             .foregroundStyle(.white)
                     } else {
                         Image(systemName: "person.fill")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 }
-                .frame(width: 38, height: 38)
+                .frame(width: 56, height: 56)
                 .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.25), lineWidth: focused ? 3 : 1))
                 .scaleEffect(focused ? 1.1 : 1.0)
                 .animation(.focus, value: focused)
@@ -551,11 +560,11 @@ struct MetaBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 15, weight: .heavy))
+            .font(.system(size: 20, weight: .heavy))
             .foregroundStyle(gold ? Color.appInk : Color.white.opacity(0.88))
-            .padding(.horizontal, gold ? 9 : 0)
-            .padding(.vertical, gold ? 4 : 0)
-            .background(RoundedRectangle(cornerRadius: 5).fill(gold ? Color.appGold : Color.clear))
+            .padding(.horizontal, gold ? 10 : 0)
+            .padding(.vertical, gold ? 5 : 0)
+            .background(RoundedRectangle(cornerRadius: 6).fill(gold ? Color.appGold : Color.clear))
     }
 }
 
@@ -575,23 +584,23 @@ struct CastAvatar: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             ZStack {
                 Circle().fill(
                     LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 Text(initials)
-                    .font(.system(size: 22, weight: .heavy))
+                    .font(.system(size: 38, weight: .heavy))
                     .foregroundStyle(.white)
             }
-            .frame(width: 64, height: 64)
+            .frame(width: 124, height: 124)
             .overlay(Circle().stroke(Color.white.opacity(0.16), lineWidth: 1))
             Text(name)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white.opacity(0.78))
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(.white.opacity(0.80))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .frame(width: 96)
+                .frame(width: 168)
         }
     }
 }

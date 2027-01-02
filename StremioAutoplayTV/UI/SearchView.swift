@@ -26,12 +26,12 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(alignment: .center) {
                         Text("Search")
-                            .font(.system(size: 46, weight: .heavy))
+                            .font(.system(size: 50, weight: .heavy))
                             .foregroundStyle(.white)
                         Spacer()
                         FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
                             Label("Close", systemImage: "xmark")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.system(size: 20, weight: .semibold))
                         } action: {
                             dismiss()
                         }
@@ -44,7 +44,7 @@ struct SearchView: View {
                                 .font(.system(size: 21, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.65))
                             TextField("Movies or series", text: $query)
-                                .font(.system(size: 23, weight: .medium))
+                                .font(.system(size: 26, weight: .medium))
                                 .textFieldStyle(.plain)
                                 .foregroundStyle(.white)
                                 .focused($searchFocused)
@@ -59,7 +59,7 @@ struct SearchView: View {
 
                         FocusPillButton(kind: .primary) {
                             Label("Search", systemImage: "magnifyingglass")
-                                .font(.system(size: 20, weight: .bold))
+                                .font(.system(size: 23, weight: .bold))
                         } action: {
                             runSearch()
                         }
@@ -94,12 +94,12 @@ struct SearchView: View {
                             .padding(.top, 8)
                     }
                 }
-                .padding(.horizontal, 62)
-                .padding(.top, 34)
+                .padding(.horizontal, 48)
+                .padding(.top, 48)
                 .padding(.bottom, 60)
             }
         }
-        .ignoresSafeArea(.container, edges: [.leading, .trailing])
+        .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand { dismiss() }
         .task {
             try? await Task.sleep(nanoseconds: 250_000_000)

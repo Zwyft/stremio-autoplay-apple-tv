@@ -23,14 +23,13 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let hero = model.homeRows.first?.items.first {
                     HeroView(item: hero, focusScope: focusScope) {
                         route = HomeRoute(item: hero, autoPlay: true)
                     } onOpen: {
                         route = HomeRoute(item: hero, autoPlay: false)
                     }
-                    .padding(.bottom, 2)
                 } else if model.isLoadingHome || model.homeRows.isEmpty {
                     if model.isLoadingHome {
                         HomeSkeletonView()
@@ -38,22 +37,22 @@ struct HomeView: View {
                 }
 
                 if let message = model.homeMessage, !message.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 18) {
                         Text(message)
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.84))
+                            .font(.system(size: 26, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.86))
                         FocusPillButton(kind: .primary) {
                             Label("Try again", systemImage: "arrow.clockwise")
-                                .font(.system(size: 20, weight: .bold))
+                                .font(.system(size: 22, weight: .bold))
                         } action: {
                             Task { await model.loadHome() }
                         }
                     }
-                    .padding(24)
-                    .frame(maxWidth: 760, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 20).fill(Color.appPanel))
-                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.10), lineWidth: 1))
-                    .padding(.horizontal, 62)
+                    .padding(28)
+                    .frame(maxWidth: 900, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 22).fill(Color.appPanel))
+                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    .padding(.horizontal, 48)
                     .padding(.top, model.homeRows.isEmpty ? 124 : 0)
                     .focusSection()
                 }
@@ -78,10 +77,10 @@ struct HomeView: View {
 
                 if model.homeRows.isEmpty && !model.isLoadingHome && model.homeMessage == nil {
                     Text("No catalogs yet. Open Settings or try again in a moment.")
-                        .font(.system(size: 21, weight: .medium))
+                        .font(.system(size: 24, weight: .medium))
                         .foregroundStyle(.white.opacity(0.62))
-                        .padding(.horizontal, 62)
-                        .padding(.top, 130)
+                        .padding(.horizontal, 48)
+                        .padding(.top, 140)
                 }
             }
             .padding(.bottom, 64)
@@ -116,33 +115,34 @@ struct HeroView: View {
     @FocusState private var playFocused: Bool
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: item.backgroundURL ?? item.posterURL, contentMode: .fill, maxPixel: 1600)
+        ZStack(alignment: .topLeading) {
+            RemoteImage(url: item.backgroundURL ?? item.posterURL, contentMode: .fill, maxPixel: 1800)
                 .frame(maxWidth: .infinity)
-                .frame(height: 550)
+                .frame(height: 560)
                 .clipped()
+                .offset(y: -8)
 
             LinearGradient(
-                colors: [Color.black.opacity(0.62), Color.black.opacity(0.20), Color.clear],
+                colors: [Color.black.opacity(0.30), Color.clear, Color.black.opacity(0.50)],
                 startPoint: .top,
-                endPoint: .center
-            )
-            .frame(height: 550)
-            .allowsHitTesting(false)
-
-            LinearGradient(
-                colors: [Color.clear, Color.black.opacity(0.58), Color.appBackground],
-                startPoint: .center,
                 endPoint: .bottom
             )
-            .frame(height: 550)
+            .frame(height: 560)
             .allowsHitTesting(false)
 
-            VStack(alignment: .leading, spacing: 11) {
-                BrandLogoView(url: item.logoURL, title: item.name, maxWidth: 470, maxHeight: 140, fontSize: 58)
-                    .frame(height: 142, alignment: .bottomLeading)
+            LinearGradient(
+                colors: [Color.clear, Color.clear, Color.appBackground.opacity(0.78), Color.appBackground],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 560)
+            .allowsHitTesting(false)
 
-                HStack(spacing: 9) {
+            VStack(alignment: .leading, spacing: 0) {
+                BrandLogoView(url: item.logoURL, title: item.name, maxWidth: 480, maxHeight: 120, fontSize: 76)
+                    .frame(height: 120, alignment: .bottomLeading)
+
+                HStack(spacing: 10) {
                     if !item.imdbRating.isEmpty {
                         MetaBadge(text: "IMDb \(item.imdbRating)", gold: true)
                     }
@@ -158,41 +158,44 @@ struct HeroView: View {
                         Text(item.genres.prefix(2).joined(separator: ", "))
                     }
                 }
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.84))
+                .font(.system(size: 25, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.88))
                 .lineLimit(1)
+                .padding(.top, 14)
 
                 if !item.description.isEmpty, item.description.lowercased() != "plot unknown." {
                     Text(item.description)
-                        .font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.80))
+                        .font(.system(size: 27, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.92))
                         .lineLimit(2)
-                        .frame(maxWidth: 900, alignment: .leading)
+                        .lineSpacing(6)
+                        .frame(maxWidth: 998, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                 }
 
-                HStack(spacing: 14) {
-                    FocusPillButton(kind: .primary, horizontalPadding: 28, verticalPadding: 13, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
+                HStack(spacing: 18) {
+                    FocusPillButton(kind: .white, horizontalPadding: 30, verticalPadding: 13, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
                         Label("Play", systemImage: "play.fill")
-                            .font(.system(size: 22, weight: .bold))
+                            .font(.system(size: 26, weight: .bold))
                     } action: {
                         onPlay()
                     }
 
-                    FocusPillButton(kind: .glass) {
+                    FocusPillButton(kind: .glass, horizontalPadding: 22, verticalPadding: 12) {
                         Label("More info", systemImage: "info.circle")
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 22, weight: .semibold))
                     } action: {
                         onOpen()
                     }
                 }
-                .padding(.top, 5)
+                .padding(.top, 16)
                 .focusSection()
             }
-            .padding(.horizontal, 62)
-            .padding(.bottom, 22)
+            .padding(.horizontal, 48)
+            .padding(.top, 108)
         }
-        .frame(height: 550)
+        .frame(height: 478)
         .clipped()
         .focusSection()
         .onAppear {
@@ -205,29 +208,31 @@ struct HeroView: View {
 
 struct HomeSkeletonView: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 30) {
-            ZStack(alignment: .bottomLeading) {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color.appBackgroundRaised.opacity(0.75), Color.appBackground], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 550)
-                VStack(alignment: .leading, spacing: 14) {
+                    .frame(height: 478)
+                VStack(alignment: .leading, spacing: 16) {
                     RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.13)).frame(width: 420, height: 110)
-                    RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.10)).frame(width: 520, height: 20)
-                    RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)).frame(width: 760, height: 44)
-                    RoundedRectangle(cornerRadius: 28).fill(Color.white.opacity(0.14)).frame(width: 170, height: 50)
+                    RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10)).frame(width: 620, height: 26)
+                    RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)).frame(width: 860, height: 52)
+                    RoundedRectangle(cornerRadius: 28).fill(Color.white.opacity(0.14)).frame(width: 190, height: 54)
                 }
-                .padding(.horizontal, 62)
-                .padding(.bottom, 28)
+                .padding(.horizontal, 48)
+                .padding(.top, 108)
             }
+            .frame(height: 478)
 
-            HStack(spacing: 22) {
-                ForEach(0..<6, id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: 10) {
-                        RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.08)).frame(width: 220, height: 330)
-                        RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.07)).frame(width: 160, height: 16)
+            HStack(spacing: 28) {
+                ForEach(0..<5, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 12) {
+                        RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.08)).frame(width: 300, height: 450)
+                        RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.07)).frame(width: 210, height: 20)
                     }
                 }
             }
-            .padding(.horizontal, 62)
+            .padding(.horizontal, 48)
+            .padding(.top, 84)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -238,19 +243,21 @@ struct ContinueWatchingRow: View {
     let onSelect: (LibraryItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("Continue Watching")
-                .font(.system(size: 27, weight: .bold))
+                .font(.system(size: 33, weight: .bold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 62)
+                .padding(.horizontal, 48)
+                .padding(.top, 18)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 20) {
+                LazyHStack(spacing: 28) {
                     ForEach(items) { item in
                         ContinueCard(item: item) { onSelect(item) }
                     }
                 }
-                .padding(.horizontal, 62)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 48)
+                .padding(.top, 20)
+                .padding(.bottom, 34)
             }
             .scrollClipDisabled()
             .focusSection()
@@ -263,40 +270,41 @@ struct ContinueCard: View {
     let onSelect: () -> Void
 
     var body: some View {
-        FocusableCard(cornerRadius: 12, focusedScale: 1.07, action: onSelect) {
+        FocusableCard(cornerRadius: 22, focusedScale: 1.045, action: onSelect) {
             ZStack(alignment: .bottomLeading) {
-                RemoteImage(url: safeURL(item.background ?? item.poster), contentMode: .fill, maxPixel: 400)
-                    .frame(width: 320, height: 180)
+                RemoteImage(url: safeURL(item.background ?? item.poster), contentMode: .fill, maxPixel: 900)
+                    .frame(width: 500, height: 281)
                     .clipped()
-                LinearGradient(colors: [.clear, .black.opacity(0.84)], startPoint: .center, endPoint: .bottom)
+                LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
                 if let remaining = item.remainingText {
                     Text(remaining)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 21, weight: .bold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
                         .background(Capsule().fill(Color.black.opacity(0.72)))
-                        .padding(10)
+                        .padding(20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 12) {
                     Text(item.name)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.28))
                             Capsule().fill(Color.appPurpleLight)
-                                .frame(width: max(8, geo.size.width * min(1, max(0, item.progress))))
+                                .frame(width: max(10, geo.size.width * min(1, max(0, item.progress))))
                         }
                     }
-                    .frame(height: 4)
+                    .frame(height: 6)
                 }
-                .padding(12)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 18)
             }
-            .frame(width: 320, height: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(width: 500, height: 281)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
         }
     }
 }
@@ -307,23 +315,24 @@ struct LivePreviewRow: View {
     let onChannel: (LiveChannel) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
                 Text("Live TV")
-                    .font(.system(size: 27, weight: .bold))
+                    .font(.system(size: 33, weight: .bold))
                     .foregroundStyle(.white)
                 Circle()
                     .fill(Color.appRed)
-                    .frame(width: 8, height: 8)
+                    .frame(width: 11, height: 11)
                     .padding(.top, 4)
             }
-            .padding(.horizontal, 62)
+            .padding(.horizontal, 48)
+            .padding(.top, 12)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 18) {
+                LazyHStack(spacing: 24) {
                     LiveCircleCard(
                         title: "All channels",
-                        subtitle: channels.isEmpty ? "Open Live TV" : "\(channels.count)+ channels",
+                        subtitle: "",
                         logo: nil,
                         systemImage: "dot.radiowaves.left.and.right",
                         badge: "LIVE"
@@ -333,7 +342,7 @@ struct LivePreviewRow: View {
                     ForEach(channels) { channel in
                         LiveCircleCard(
                             title: channel.name,
-                            subtitle: channel.group.isEmpty ? "Live" : channel.group,
+                            subtitle: "",
                             logo: channel.logo,
                             systemImage: nil,
                             badge: nil
@@ -342,8 +351,9 @@ struct LivePreviewRow: View {
                         }
                     }
                 }
-                .padding(.horizontal, 62)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 48)
+                .padding(.top, 18)
+                .padding(.bottom, 28)
             }
             .scrollClipDisabled()
             .focusSection()
@@ -362,53 +372,46 @@ struct LiveCircleCard: View {
     var body: some View {
         Button(action: action) {
             FocusReader { focused in
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     ZStack {
                         Circle()
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.appPurple.opacity(0.88), Color.appBackgroundRaised],
+                                    colors: [Color.appPurple.opacity(0.72), Color(red: 0.12, green: 0.10, blue: 0.18)],
                                     startPoint: .topLeading,
                                     endPoint: .bottomTrailing
                                 )
                             )
                         if let logo = logo {
-                            RemoteImage(url: logo, contentMode: .fit, maxPixel: 160)
-                                .frame(width: 96, height: 96)
+                            RemoteImage(url: logo, contentMode: .fit, maxPixel: 220)
+                                .frame(width: 132, height: 132)
                                 .clipShape(Circle())
                         } else if let systemImage = systemImage {
                             Image(systemName: systemImage)
-                                .font(.system(size: 32, weight: .bold))
+                                .font(.system(size: 52, weight: .bold))
                                 .foregroundStyle(.white)
                         }
                         if let badge = badge {
                             Text(badge)
-                                .font(.system(size: 11, weight: .heavy))
+                                .font(.system(size: 17, weight: .heavy))
+                                .tracking(0.8)
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5)
                                 .background(Capsule().fill(Color.appRed))
-                                .offset(y: 30)
+                                .offset(y: 46)
                         }
                     }
-                    .frame(width: 104, height: 104)
+                    .frame(width: 178, height: 178)
                     .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.20), lineWidth: focused ? 3 : 1))
-                    .scaleEffect(focused ? 1.08 : 1.0)
+                    .overlay(Circle().stroke(Color.white.opacity(focused ? 0.95 : 0.18), lineWidth: focused ? 4 : 1.5))
+                    .scaleEffect(focused ? 1.055 : 1.0)
 
                     Text(title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white.opacity(focused ? 1.0 : 0.82))
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(.white.opacity(focused ? 1.0 : 0.88))
                         .lineLimit(1)
-                        .frame(width: 124)
-
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.50))
-                            .lineLimit(1)
-                            .frame(width: 124)
-                    }
+                        .frame(width: 196)
                 }
                 .padding(.bottom, 2)
                 .animation(.focus, value: focused)
@@ -423,19 +426,21 @@ struct CatalogRow: View {
     let onSelect: (CatalogItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(row.title)
-                .font(.system(size: 27, weight: .bold))
+                .font(.system(size: 33, weight: .bold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 62)
+                .padding(.horizontal, 48)
+                .padding(.top, 16)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 22) {
+                LazyHStack(alignment: .top, spacing: 28) {
                     ForEach(row.items) { item in
                         CatalogCard(item: item) { onSelect(item) }
                     }
                 }
-                .padding(.horizontal, 62)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 48)
+                .padding(.top, 20)
+                .padding(.bottom, 34)
             }
             .scrollClipDisabled()
             .focusSection()
@@ -448,37 +453,37 @@ struct CatalogCard: View {
     let onSelect: () -> Void
 
     var body: some View {
-        FocusableCard(cornerRadius: 12, focusedScale: 1.06, action: onSelect) {
-            VStack(alignment: .leading, spacing: 9) {
+        FocusableCard(cornerRadius: 18, focusedScale: 1.045, action: onSelect) {
+            VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topTrailing) {
-                    RemoteImage(url: item.posterURL, contentMode: .fill, maxPixel: 360)
-                        .frame(width: 220, height: 330)
+                    RemoteImage(url: item.posterURL, contentMode: .fill, maxPixel: 520)
+                        .frame(width: 300, height: 450)
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
                     if !item.imdbRating.isEmpty {
                         Text(item.imdbRating)
-                            .font(.system(size: 14, weight: .heavy))
+                            .font(.system(size: 20, weight: .heavy))
                             .foregroundStyle(Color.appInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
                             .background(Capsule().fill(Color.appGold))
-                            .padding(9)
+                            .padding(14)
                     }
                 }
-                .frame(width: 220, height: 330)
+                .frame(width: 300, height: 450)
                 Text(item.name)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 25, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .frame(width: 220, height: 46, alignment: .topLeading)
+                    .frame(width: 300, height: 62, alignment: .topLeading)
                 Text(item.releaseInfo.isEmpty ? " " : item.releaseInfo)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.58))
                     .lineLimit(1)
-                    .frame(width: 220, alignment: .leading)
+                    .frame(width: 300, alignment: .leading)
             }
-            .frame(width: 220, alignment: .leading)
+            .frame(width: 300, alignment: .leading)
         }
     }
 }
@@ -487,10 +492,10 @@ struct CatalogGrid: View {
     let items: [CatalogItem]
     let onSelect: (CatalogItem) -> Void
 
-    private let columns = [GridItem(.adaptive(minimum: 220, maximum: 240), spacing: 26, alignment: .topLeading)]
+    private let columns = [GridItem(.adaptive(minimum: 300, maximum: 300), spacing: 28, alignment: .topLeading)]
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 30) {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 36) {
             ForEach(items) { item in
                 CatalogCard(item: item) { onSelect(item) }
             }
@@ -515,11 +520,12 @@ struct LibraryView: View {
                     model.showSignIn()
                 }
             } else if model.isLoadingLibrary && model.library.isEmpty {
-                VStack(spacing: 14) {
+                VStack(spacing: 16) {
                     ProgressView()
+                        .scaleEffect(1.3)
                     Text("Loading your library…")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 80)
@@ -534,18 +540,18 @@ struct LibraryView: View {
                 }
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 30) {
                         HStack(alignment: .firstTextBaseline) {
                             Text("Library")
-                                .font(.system(size: 44, weight: .heavy))
+                                .font(.system(size: 50, weight: .heavy))
                                 .foregroundStyle(.white)
                             Text("\(model.library.count) titles")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.55))
+                                .font(.system(size: 23, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.58))
                             Spacer()
-                            FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10) {
+                            FocusPillButton(kind: .glass, horizontalPadding: 22, verticalPadding: 12) {
                                 Label("Reload", systemImage: "arrow.clockwise")
-                                    .font(.system(size: 18, weight: .semibold))
+                                    .font(.system(size: 20, weight: .semibold))
                             } action: {
                                 Task { await model.loadLibrary() }
                             }
@@ -554,7 +560,7 @@ struct LibraryView: View {
                             route = HomeRoute(item: item, autoPlay: false)
                         }
                     }
-                    .padding(.horizontal, 62)
+                    .padding(.horizontal, 48)
                     .padding(.top, 122)
                     .padding(.bottom, 60)
                 }
@@ -572,30 +578,31 @@ struct LibraryView: View {
     }
 
     private func emptyState(icon: String, title: String, detail: String, primaryTitle: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             ZStack {
-                Circle().fill(Color.appPurple.opacity(0.22)).frame(width: 120, height: 120)
+                Circle().fill(Color.appPurple.opacity(0.22)).frame(width: 132, height: 132)
                 Image(systemName: icon)
-                    .font(.system(size: 48, weight: .semibold))
+                    .font(.system(size: 52, weight: .semibold))
                     .foregroundStyle(Color.appPurpleLight)
             }
             Text(title)
-                .font(.system(size: 36, weight: .heavy))
+                .font(.system(size: 40, weight: .heavy))
                 .foregroundStyle(.white)
             Text(detail)
-                .font(.system(size: 20, weight: .regular))
-                .foregroundStyle(.white.opacity(0.64))
+                .font(.system(size: 23, weight: .regular))
+                .foregroundStyle(.white.opacity(0.68))
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 760)
+                .frame(maxWidth: 820)
+                .fixedSize(horizontal: false, vertical: true)
             FocusPillButton(kind: .primary) {
                 Text(primaryTitle)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 23, weight: .bold))
             } action: {
                 action()
             }
             .padding(.top, 4)
         }
-        .padding(.horizontal, 62)
+        .padding(.horizontal, 48)
         .padding(.top, 90)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .focusSection()

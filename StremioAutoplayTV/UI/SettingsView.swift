@@ -99,11 +99,11 @@ struct SettingsView: View {
                 panel
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.horizontal, 120)
-            .padding(.top, 86)
-            .padding(.bottom, 48)
+            .padding(.horizontal, 84)
+            .padding(.top, 48)
+            .padding(.bottom, 40)
         }
-        .ignoresSafeArea(.container, edges: [.leading, .trailing])
+        .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand { dismiss() }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -145,10 +145,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Settings")
-                    .font(.system(size: 46, weight: .heavy))
+                    .font(.system(size: 50, weight: .heavy))
                     .foregroundStyle(.white)
                 Text("Choose a category")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.white.opacity(0.50))
             }
             .padding(.bottom, 26)
@@ -185,12 +185,12 @@ struct SettingsView: View {
             Spacer(minLength: 12)
 
             Text("Up / Down: choose  ·  Right or OK: open  ·  Menu: close")
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.white.opacity(0.38))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 6)
         }
-        .frame(width: 430, alignment: .leading)
+        .frame(width: 400, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
         .focusScope(categoryScope)
     }
@@ -202,17 +202,17 @@ struct SettingsView: View {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(selected.title)
-                        .font(.system(size: 38, weight: .heavy))
+                        .font(.system(size: 40, weight: .heavy))
                         .foregroundStyle(.white)
                     Text(selected.panelSubtitle)
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(.white.opacity(0.58))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 10)
                 FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10, focusBinding: $closeFocused) {
                     Label("Close", systemImage: "xmark")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                 } action: {
                     dismiss()
                 }
