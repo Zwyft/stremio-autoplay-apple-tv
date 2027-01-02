@@ -4,11 +4,16 @@ struct AutoPlayPlan {
     let chosen: RankedStream?
     let fallbacks: [RankedStream]
     let measuredMbps: Double?
-    let probedCount: Int
 }
 
 /// Result of checking one direct stream with a short range request.
 final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
+    /// A probe needs enough video bytes to measure a useful speed.
+    static let minUsefulBytes = 256 * 1024
+    /// Do not count a short burst as a high line speed. A 512 KB burst in
+    /// 50 ms counts as 0.4 s, which gives 10.5 Mbps instead of 83.9 Mbps.
+    static let minSampleSeconds: TimeInterval = 0.4
+
     private let sampleBytes: Int
     private let lock = NSLock()
     private var continuation: CheckedContinuation<StreamProbeResult, Never>?
@@ -34,25 +39,7 @@ final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
     }
 
     func timeout() {
-        lock.lock()
-        let count = bytesRead
-        let status = statusCode
-        let first = firstByteTime
-        let start = startTime
-        let type = contentType
-        lock.unlock()
-        if count >= 64_000 {
-            let speed = speedMbps(bytes: count, start: start, first: first)
-            if speed > 0 {
-                finish(StreamProbeResult(kind: .ok(speedMbps: speed), bytesRead: count, httpStatus: status))
-                return
-            }
-        }
-        if type.contains("mpegurl") && count > 0 {
-            finish(StreamProbeResult(kind: .unsupported, bytesRead: count, httpStatus: status))
-            return
-        }
-        finish(StreamProbeResult(kind: .dead, bytesRead: count, httpStatus: status))
+        finishFromCollectedBytes()
     }
 
     private func finish(_ result: StreamProbeResult) {
@@ -73,23 +60,35 @@ final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
 
     private func speedMbps(bytes: Int, start: Date, first: Date?) -> Double {
         let begin = first ?? start
-        let elapsed = max(Date().timeIntervalSince(begin), 0.05)
+        let elapsed = max(Date().timeIntervalSince(begin), Self.minSampleSeconds)
         return Double(bytes) * 8.0 / elapsed / 1_000_000.0
     }
 
-    private func finishFromSample() {
+    /// Classify a probe from the bytes received so far. Used for a full sample,
+    /// an early end of stream and the timeout, so all three use the same rules.
+    private func finishFromCollectedBytes() {
         lock.lock()
+        if finished {
+            lock.unlock()
+            return
+        }
         let count = bytesRead
         let status = statusCode
         let first = firstByteTime
         let start = startTime
+        let type = contentType
         lock.unlock()
-        let speed = speedMbps(bytes: count, start: start, first: first)
-        if speed > 0 {
-            finish(StreamProbeResult(kind: .ok(speedMbps: speed), bytesRead: count, httpStatus: status))
-        } else {
-            finish(StreamProbeResult(kind: .dead, bytesRead: count, httpStatus: status))
+
+        if type.contains("mpegurl") && count > 0 {
+            finish(StreamProbeResult(kind: .unsupported, bytesRead: count, httpStatus: status))
+            return
         }
+        if count >= Self.minUsefulBytes {
+            let speed = speedMbps(bytes: count, start: start, first: first)
+            finish(StreamProbeResult(kind: .ok(speedMbps: speed), bytesRead: count, httpStatus: status))
+            return
+        }
+        finish(StreamProbeResult(kind: .dead, bytesRead: count, httpStatus: status))
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
@@ -106,6 +105,8 @@ final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
         lock.unlock()
 
         if !(200...299).contains(code) {
+            // 403/405/416/501 often mean the server blocks Range probes but can
+            // still play in VLC. Keep the stream as an unsupported backup.
             let kind: StreamProbeResult.Kind = [403, 405, 416, 501].contains(code) ? .unsupported : .dead
             finish(StreamProbeResult(kind: kind, bytesRead: 0, httpStatus: code))
             completionHandler(.cancel)
@@ -131,45 +132,29 @@ final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
         let count = bytesRead
         lock.unlock()
         if count >= sampleBytes {
-            finishFromSample()
+            finishFromCollectedBytes()
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        lock.lock()
-        let count = bytesRead
-        let status = statusCode
-        let first = firstByteTime
-        let start = startTime
-        let type = contentType
-        lock.unlock()
         if error == nil {
-            if count > 0 {
-                if type.contains("mpegurl") {
-                    finish(StreamProbeResult(kind: .unsupported, bytesRead: count, httpStatus: status))
-                } else {
-                    let speed = speedMbps(bytes: count, start: start, first: first)
-                    if speed > 0 {
-                        finish(StreamProbeResult(kind: .ok(speedMbps: speed), bytesRead: count, httpStatus: status))
-                    } else {
-                        finish(StreamProbeResult(kind: .dead, bytesRead: count, httpStatus: status))
-                    }
-                }
-            } else {
-                finish(StreamProbeResult(kind: .dead, bytesRead: 0, httpStatus: status))
-            }
+            finishFromCollectedBytes()
         } else {
+            lock.lock()
+            let count = bytesRead
+            let status = statusCode
+            lock.unlock()
             finish(StreamProbeResult(kind: .dead, bytesRead: count, httpStatus: status))
         }
     }
 }
 
 enum StreamProbe {
-    static let sampleBytes = 512 * 1024
+    /// Read up to 2 MB, or stop at the timeout. The speed uses at least a
+    /// 0.4 second window, so a short TCP burst cannot look like a fast line.
+    static let sampleBytes = 2 * 1024 * 1024
     static let defaultTimeout: TimeInterval = 5.0
 
-    /// Ask for up to 512 KB of the video and time how fast it arrives. The request
-    /// stops as soon as the sample is read, so autoplay does not download the file.
     static func probe(url: URL, timeout: TimeInterval = defaultTimeout, sampleBytes: Int = sampleBytes) async -> StreamProbeResult {
         let delegate = StreamProbeDelegate(sampleBytes: sampleBytes)
         let configuration = URLSessionConfiguration.ephemeral
@@ -177,7 +162,7 @@ enum StreamProbe {
         configuration.timeoutIntervalForResource = timeout + 1
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
-        configuration.httpMaximumConnectionsPerHost = 4
+        configuration.httpMaximumConnectionsPerHost = 1
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         queue.name = "StreamProbe"
@@ -206,62 +191,54 @@ enum StreamProbe {
 
 enum AutoPlayEngine {
     static let maxProbeCount = 8
-    static let batchSize = 4
     static let maxFallbacks = 3
+    static let probeBudgetSeconds: TimeInterval = 12
 
-    /// Probe the best direct streams, pick the best one whose bitrate fits the
-    /// measured speed, and build a short fallback queue for playback errors.
+    /// Probe direct streams one at a time, so one download does not steal speed
+    /// from another. Stop at the first stream that fits the measured line speed.
+    /// Blocked probes do not stop the scan. If every probe fails or the time
+    /// budget ends, start the best playable stream and keep a fallback queue.
     @MainActor
     static func preparePlan(ranked: [RankedStream], progress: @escaping (String) -> Void) async -> AutoPlayPlan {
         let all = StreamPicker.playableOrder(from: ranked)
         guard !all.isEmpty else {
-            return AutoPlayPlan(chosen: nil, fallbacks: [], measuredMbps: nil, probedCount: 0)
+            return AutoPlayPlan(chosen: nil, fallbacks: [], measuredMbps: nil)
         }
-        let probeCandidates = Array(all.prefix(maxProbeCount))
+        let candidates = Array(all.prefix(maxProbeCount))
         var probes: [UUID: StreamProbeResult] = [:]
         var speeds: [Double] = []
+        let started = Date()
         var index = 0
 
-        while index < probeCandidates.count {
-            let batch = Array(probeCandidates[index..<min(index + batchSize, probeCandidates.count)])
-            progress(index == 0 ? "Checking stream health and line speed…" : "Checking backup streams…")
-            let results = await withTaskGroup(of: (UUID, StreamProbeResult).self) { group in
-                for candidate in batch {
-                    guard let url = candidate.stream.url else { continue }
-                    let id = candidate.id
-                    group.addTask {
-                        let result = await StreamProbe.probe(url: url)
-                        return (id, result)
-                    }
-                }
-                var collected: [(UUID, StreamProbeResult)] = []
-                for await item in group { collected.append(item) }
-                return collected
-            }
-            for (id, result) in results {
-                probes[id] = result
-                if let speed = result.speedMbps { speeds.append(speed) }
-            }
-            index += batch.count
-
-            if StreamPicker.fittingCandidate(in: probeCandidates, probes: probes) != nil {
-                break
-            }
-            let batchResults = batch.compactMap { probes[$0.id] }
-            let measuredInBatch = batchResults.contains { $0.speedMbps != nil }
-            let unsupportedInBatch = batchResults.contains { $0.kind == .unsupported }
-            if unsupportedInBatch && !measuredInBatch {
-                break
-            }
+        while index < candidates.count {
+            if index > 0 && Date().timeIntervalSince(started) >= probeBudgetSeconds { break }
+            let candidate = candidates[index]
+            index += 1
+            guard let url = candidate.stream.url else { continue }
+            progress(index == 1 ? "Checking stream health and line speed…" : "Checking backup streams…")
+            let result = await StreamProbe.probe(url: url)
+            if Task.isCancelled { break }
+            probes[candidate.id] = result
+            if let speed = result.speedMbps { speeds.append(speed) }
+            if StreamPicker.fittingCandidate(in: candidates, probes: probes) != nil { break }
         }
 
-        let measured = speeds.isEmpty ? nil : speeds.max()
-        var chosen = StreamPicker.fittingCandidate(in: probeCandidates, probes: probes)
+        let measured = median(speeds)
+        var chosen = StreamPicker.fittingCandidate(in: candidates, probes: probes)
         if chosen == nil {
-            chosen = StreamPicker.reachableFallback(in: probeCandidates, probes: probes)
+            chosen = StreamPicker.reachableFallback(in: candidates, probes: probes)
+        }
+        if chosen == nil {
+            chosen = candidates.first
         }
         let fallbacks = StreamPicker.fallbackOrder(from: all, probes: probes, excluding: chosen?.id, limit: maxFallbacks)
         progress("Starting the best stream…")
-        return AutoPlayPlan(chosen: chosen, fallbacks: fallbacks, measuredMbps: measured, probedCount: probes.count)
+        return AutoPlayPlan(chosen: chosen, fallbacks: fallbacks, measuredMbps: measured)
+    }
+
+    private static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        return sorted[sorted.count / 2]
     }
 }

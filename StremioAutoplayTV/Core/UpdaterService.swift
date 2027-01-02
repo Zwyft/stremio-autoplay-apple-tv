@@ -27,10 +27,12 @@ enum UpdateError: LocalizedError, Equatable {
 /// (download, verify and install with dpkg).
 enum UpdaterService {
     static let packageID = "app.stremioorigin.appletv"
+    static let daemonLabel = "app.stremioorigin.appletv.updater"
     static let repoBaseURL = URL(string: "https://zwyft.github.io/stremio-autoplay-apple-tv/")!
     static let packagesURL = URL(string: "https://zwyft.github.io/stremio-autoplay-apple-tv/Packages")!
     static let installedPlistPath = "/Applications/StremioAutoplay.app/Info.plist"
     static let helperPath = "/usr/libexec/stremio-autoplay-updater"
+    static let daemonPlistPath = "/Library/LaunchDaemons/app.stremioorigin.appletv.updater.plist"
     static let lockPath = "/tmp/stremio-autoplay-updater.lock"
     static let workDirectory = "/tmp/stremio-autoplay-updater"
     static let userAgent = "StremioAutoplayTV-Updater"
@@ -152,10 +154,15 @@ enum UpdaterService {
         return version
     }
 
-    /// The .deb installs the root helper. A side-loaded .tipa build does not have it.
+    /// The .deb installs the root helper and the LaunchDaemon. A side-loaded
+    /// .tipa build has neither, even if it runs from /Applications.
     static var isBackgroundUpdaterInstalled: Bool {
+        let manager = FileManager.default
         let path = Bundle.main.bundlePath
-        return path.hasPrefix("/Applications/") || path.hasPrefix("/var/jb/Applications/")
+        let inApplications = path.hasPrefix("/Applications/") || path.hasPrefix("/var/jb/Applications/")
+        let hasHelper = manager.isExecutableFile(atPath: helperPath) || manager.isExecutableFile(atPath: "/var/jb" + helperPath)
+        let hasPlist = manager.fileExists(atPath: daemonPlistPath) || manager.fileExists(atPath: "/var/jb" + daemonPlistPath)
+        return inApplications && hasHelper && hasPlist
     }
 
     static func install(debPath: URL) throws {
@@ -168,6 +175,53 @@ enum UpdaterService {
         if let uicache = ["/usr/bin/uicache", "/bin/uicache", "/var/jb/usr/bin/uicache", "/usr/local/bin/uicache"].first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             _ = spawnAndWait(uicache, ["-a"])
         }
+    }
+
+    /// Start a detached command without waiting for it. Used after a verified
+    /// update to reload the LaunchDaemon with the new plist and helper binary.
+    private static func spawnDetached(_ executable: String, _ arguments: [String]) {
+        let args = [executable] + arguments
+        let cArgs = args.map { strdup($0) }
+        var argv = cArgs + [nil]
+        let environment = [
+            "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin",
+            "HOME=/var/root",
+            "LC_ALL=C"
+        ]
+        let cEnvironment = environment.map { strdup($0) }
+        var envp = cEnvironment + [nil]
+        defer {
+            for pointer in cArgs { if let pointer = pointer { free(pointer) } }
+            for pointer in cEnvironment { if let pointer = pointer { free(pointer) } }
+        }
+        var pid: pid_t = 0
+        var attributes = posix_spawnattr_t()
+        posix_spawnattr_init(&attributes)
+        // Start a new session so bootout of the LaunchDaemon does not stop the
+        // shell before it runs bootstrap with the new plist.
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
+        let spawnResult: Int32 = executable.withCString { cExecutable in
+            argv.withUnsafeMutableBufferPointer { argvBuffer in
+                envp.withUnsafeMutableBufferPointer { envBuffer in
+                    posix_spawn(&pid, cExecutable, nil, &attributes, argvBuffer.baseAddress, envBuffer.baseAddress)
+                }
+            }
+        }
+        posix_spawnattr_destroy(&attributes)
+        if spawnResult != 0 {
+            log("Could not start the background reload command (status \(spawnResult)).")
+        }
+    }
+
+    /// Reload the LaunchDaemon after this helper has verified the new version.
+    /// The postinst skips reload while the job is loaded, so dpkg is not stopped
+    /// by bootout in the middle of a self-update. The detached shell waits one
+    /// second, then bootout and bootstrap load the new plist and helper.
+    private static func scheduleDaemonReloadIfNeeded() {
+        guard geteuid() == 0 else { return }
+        guard CommandLine.arguments.first == helperPath else { return }
+        let command = "sleep 1; launchctl bootout system \(daemonPlistPath) >/dev/null 2>&1 || true; launchctl bootstrap system \(daemonPlistPath) >/dev/null 2>&1 || launchctl load -w \(daemonPlistPath) >/dev/null 2>&1 || true"
+        spawnDetached("/bin/sh", ["-c", command])
     }
 
     private static func spawnAndWait(_ executable: String, _ arguments: [String]) -> Int32 {
@@ -252,6 +306,7 @@ enum UpdaterService {
                 return 1
             }
             log("Installed version \(update.version). Close and reopen the app to use it.")
+            scheduleDaemonReloadIfNeeded()
             return 0
         } catch {
             log("Update failed: \(error.localizedDescription)")

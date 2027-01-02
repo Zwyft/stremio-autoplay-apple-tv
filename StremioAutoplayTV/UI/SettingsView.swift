@@ -548,7 +548,9 @@ struct SettingsView: View {
                 SettingsInfoRow(
                     icon: "arrow.down.circle.fill",
                     title: "Version \(update.version) is ready",
-                    detail: "The background updater installs it within an hour. To install now, refresh the Sileo source in PurePKG."
+                    detail: UpdaterService.isBackgroundUpdaterInstalled
+                        ? "The background updater installs it within an hour. To install now, refresh the Sileo source in PurePKG."
+                        : "Get it from the Sileo source. Background updates start after you install the .deb once."
                 )
             }
             Text("Sileo source: https://zwyft.github.io/stremio-autoplay-apple-tv/")

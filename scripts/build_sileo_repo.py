@@ -37,6 +37,8 @@ def daemon_plist() -> str:
   <integer>3600</integer>
   <key>ProcessType</key>
   <string>Background</string>
+  <key>AbandonProcessGroup</key>
+  <true/>
   <key>ThrottleInterval</key>
   <integer>60</integer>
   <key>StandardOutPath</key>
@@ -70,8 +72,12 @@ chown root:wheel /usr/libexec/stremio-autoplay-updater >/dev/null 2>&1 || true
 chmod 755 /usr/libexec/stremio-autoplay-updater >/dev/null 2>&1 || true
 chown root:wheel /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
 chmod 644 /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
-launchctl bootout system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
-launchctl bootstrap system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || launchctl load -w /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+# On a self-update the helper is still running dpkg and needs to verify the new
+# version. Only load the daemon when the job is not loaded; the helper reloads
+# it after the install check succeeds.
+if ! launchctl print system/{DAEMON_LABEL} >/dev/null 2>&1; then
+  launchctl bootstrap system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || launchctl load -w /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+fi
 if command -v uicache >/dev/null 2>&1; then
   uicache -a >/dev/null 2>&1 || true
 fi

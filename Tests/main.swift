@@ -53,6 +53,10 @@ let picked = StreamPicker.pickBest(streams: [cam, ts, telesync, french, fourK, a
 check(picked?.stream.title == good.title, "best direct 1080p English stream is picked")
 let hOnly = StreamPicker.pickBest(streams: [hevc], runtimeMinutes: 110)
 check(hOnly?.stream.title == hevc.title, "HEVC 8-bit is allowed")
+let hi10 = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.x264.10bit 1.9 GB 👤 200")
+check(StreamPicker.rank(streams: [hi10], runtimeMinutes: 110).first?.eligible == false, "10-bit H.264 stream is rejected")
+let hevc10 = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.HEVC.10bit 1.9 GB 👤 200")
+check(StreamPicker.rank(streams: [hevc10], runtimeMinutes: 110).first?.eligible == true, "HEVC 10-bit stream is allowed")
 let none = StreamPicker.pickBest(streams: [cam, ts, telesync, french, fourK, av1, dvOnly, torrentOnly], runtimeMinutes: 110)
 check(none == nil, "no playable stream returns nil")
 let englishNamed = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.ENG 1.9 GB 👤 200")
@@ -93,6 +97,8 @@ let deadProbes = [
 ]
 check(StreamPicker.fittingCandidate(in: autoOrder, probes: deadProbes) == nil, "dead probes do not pick a stream")
 check(StreamPicker.reachableFallback(in: autoOrder, probes: deadProbes)?.id == hdLight.id, "range-blocked server is used after measured streams")
+check(StreamPicker.reachableFallback(in: autoOrder, probes: mixedProbes)?.id == sdLight.id, "unprobed stream is tried before a range-blocked server")
+check(StreamPicker.reachableFallback(in: autoOrder, probes: [:])?.id == hdHeavy.id, "no probes falls back to the best stream")
 let deadFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: deadProbes, excluding: hdLight.id, limit: 3)
 check(deadFallback.map { $0.id } == [hdHeavy.id, sdLight.id], "fallback order keeps failed probe streams as a last resort")
 let mixedProbes = [
@@ -100,7 +106,7 @@ let mixedProbes = [
     hdLight.id: StreamProbeResult(kind: .unsupported)
 ]
 let mixedFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: mixedProbes, excluding: hdHeavy.id, limit: 1)
-check(mixedFallback.map { $0.id } == [hdLight.id], "fallback order respects the limit and picks unsupported before unprobed")
+check(mixedFallback.map { $0.id } == [sdLight.id], "fallback order respects the limit and picks unprobed before range-blocked")
 
 // Updater parsing, version compare and checksum tests
 let packagesText = """

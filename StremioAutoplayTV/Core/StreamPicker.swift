@@ -331,6 +331,8 @@ enum StreamPicker {
 
     /// When no stream fits the measured speed, pick a reachable stream with the
     /// lowest bitrate first. It has the best chance to play without stutter.
+    /// If no stream was measured, use the best unprobed stream, then a server
+    /// that blocked the Range probe, then nil.
     static func reachableFallback(in candidates: [RankedStream], probes: [UUID: StreamProbeResult], headroom: Double = speedHeadroom) -> RankedStream? {
         var bestMeasured: RankedStream?
         for candidate in candidates {
@@ -343,12 +345,13 @@ enum StreamPicker {
             }
         }
         if let bestMeasured = bestMeasured { return bestMeasured }
+        if let unprobed = candidates.first(where: { probes[$0.id] == nil }) { return unprobed }
         return candidates.first { probes[$0.id]?.kind == .unsupported }
     }
 
     /// Order for Player fallback attempts: measured reachable streams first (lowest
-    /// bitrate first), then servers that blocked the probe, then unprobed streams,
-    /// then streams that failed the probe.
+    /// bitrate first), then unprobed streams in rank order, then servers that
+    /// blocked the probe, then streams that failed the probe.
     static func fallbackOrder(from candidates: [RankedStream], probes: [UUID: StreamProbeResult], excluding chosenID: UUID?, limit: Int) -> [RankedStream] {
         let rest = candidates.filter { $0.id != chosenID }
         let measured = rest.filter { probes[$0.id]?.speedMbps != nil }.sorted { lhs, rhs in
@@ -356,10 +359,10 @@ enum StreamPicker {
             if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
             return lhs.score > rhs.score
         }
-        let unsupported = rest.filter { probes[$0.id]?.kind == .unsupported }
         let unprobed = rest.filter { probes[$0.id] == nil }
+        let unsupported = rest.filter { probes[$0.id]?.kind == .unsupported }
         let dead = rest.filter { probes[$0.id]?.isDead == true }
-        return Array((measured + unsupported + unprobed + dead).prefix(max(0, limit)))
+        return Array((measured + unprobed + unsupported + dead).prefix(max(0, limit)))
     }
 
     private static func evaluate(stream: StreamSource, runtimeMinutes: Double, lineMbps: Double) -> RankedStream {
@@ -509,8 +512,10 @@ enum StreamPicker {
         let avc = tokens.contains("x264") || tokens.contains("h264") || lower.contains("h 264") || tokens.contains("avc")
         let av1 = tokens.contains("av1") || tokens.contains("av01")
         let vp9 = tokens.contains("vp9") || lower.contains("vp 9")
-        if ten && !hevc { hevc = true }
+        // 10-bit H.264 (Hi10P) cannot decode on this TV and must not be treated
+        // as HEVC. A bare "10bit" tag with no codec still defaults to HEVC.
         let hi10 = (tokens.contains("hi10") || tokens.contains("hi10p") || (ten && avc)) && !hevc
+        if ten && !hevc && !avc { hevc = true }
         return Bits(av1: av1, vp9: vp9, hevc: hevc, hevc10: hevc && ten, avc: avc, hi10: hi10, ten: ten)
     }
 

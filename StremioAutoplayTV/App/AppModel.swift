@@ -448,7 +448,11 @@ final class AppModel {
             lastUpdateCheck = now
             UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "lastUpdateCheck")
             if let update = update {
-                updateMessage = "Version \(update.version) is available. The background updater installs it. You can also get it now from the Sileo source."
+                if UpdaterService.isBackgroundUpdaterInstalled {
+                    updateMessage = "Version \(update.version) is available. The background updater installs it within an hour. Close and reopen the app after it installs."
+                } else {
+                    updateMessage = "Version \(update.version) is available. Get it from the Sileo source. Background updates start after you install the .deb once."
+                }
             } else {
                 updateMessage = "Version \(AppInfo.version) is the newest version."
             }
