@@ -277,9 +277,8 @@ enum StreamPicker {
         let mb = sizeMB(raw)
         let hasDirect = stream.isDirect
         let seeds = seeds(raw)
-        let dtsOnly = audio.contains("DTS") || audio.contains("TrueHD")
-        let otherAudio = hasOtherAudio(lower, tokens)
-        let mute = dtsOnly && !otherAudio
+        // VLCKit decodes DTS and TrueHD, so those sound tracks do not block playback.
+        let mute = false
         let cap = hasDirect ? lineMbps : min(lineMbps, seeds.map { 2 + Double($0) * 0.8 } ?? 4)
 
         var resLabelForFacts = resLabel.isEmpty ? "SD" : resLabel
@@ -366,14 +365,17 @@ enum StreamPicker {
         if bits.avc && !tv.supportsH264 {
             return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "This TV cannot play H.264 video")
         }
-        if hdrInfo.dv && !tv.supportsDV && !hdrInfo.hdr {
-            return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "Dolby Vision only; this TV has no Dolby Vision")
+        if hdrInfo.dv && !tv.supportsDV {
+            return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "Dolby Vision; this TV has no Dolby Vision")
+        }
+        if hdrInfo.hdr && !tv.supportsHDR {
+            return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "HDR; this TV has no HDR")
         }
         let tvCap = tvCap(resolution == 0 ? 720 : resolution)
         if mb > 0 && need > tvCap {
             return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "Too heavy for this TV")
         }
-        let warning: String? = mute ? (audio.contains("TrueHD") ? "This TV cannot play TrueHD sound" : "This TV cannot play DTS sound") : nil
+        let warning: String? = nil
         return RankedStream(stream: stream, score: score, eligible: true, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: warning)
     }
 

@@ -287,7 +287,7 @@ struct SettingsView: View {
             SettingsInfoRow(
                 icon: "tv.fill",
                 title: "Apple TV HD limits",
-                detail: "1080p SDR, H.264 and HEVC. 4K, HDR-only, Dolby Vision-only, AV1 and VP9 copies are skipped."
+                detail: "1080p SDR, H.264 and HEVC. 4K, HDR, Dolby Vision, AV1 and VP9 copies are skipped."
             )
             SettingsInfoRow(
                 icon: "speedometer",
@@ -504,7 +504,7 @@ struct SettingsView: View {
             SettingsInfoRow(
                 icon: "exclamationmark.triangle.fill",
                 title: "Playback notes",
-                detail: "tvOS does not play raw torrents. Use a debrid addon such as Torrentio with Real-Debrid for direct links. AVPlayer plays MP4, MOV and HLS; MKV files may not play."
+                detail: "The built-in VLC player plays MKV, MP4, MOV, HLS, 1080p H.264 and HEVC, with DTS and TrueHD sound. Raw torrents still need a debrid addon such as Torrentio with Real-Debrid."
             )
         }
     }

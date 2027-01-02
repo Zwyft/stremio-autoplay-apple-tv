@@ -1,61 +1,137 @@
 import SwiftUI
-import AVKit
-import Combine
+import UIKit
+import VLCKit
 
-final class PlayerController: ObservableObject {
-    let player = AVPlayer()
+@MainActor
+final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
+    let player = VLCMediaPlayer()
 
     @Published var subtitlesOn = false
     @Published var subtitleLabel = "Subtitles: Off"
     @Published var subtitleMessage: String?
     @Published var currentCue: String?
     @Published var errorMessage: String?
+    @Published var isPlaying = false
+    @Published var isBuffering = true
+    @Published var currentSeconds: Double = 0
+    @Published var durationSeconds: Double = 0
 
-    private var timeObserver: Any?
-    private var statusCancellable: AnyCancellable?
-    private var failedObserver: NSObjectProtocol?
     private var cues: [SubtitleCue] = []
     private var didLoad = false
+    private var didStart = false
+    private var didDisableVLCSubtitles = false
+    private var live = false
+    private var pendingStream: StreamSource?
+    private weak var drawable: UIView?
+
+    override init() {
+        super.init()
+        player.delegate = self
+    }
+
+    func attach(_ view: UIView) {
+        drawable = view
+        player.drawable = view
+        startIfReady()
+    }
 
     func load(stream: StreamSource, isLive: Bool) {
         guard !didLoad else { return }
-        guard let url = stream.url else {
+        guard stream.url != nil else {
             errorMessage = "This stream has no direct video link."
             return
         }
         didLoad = true
+        live = isLive
+        pendingStream = stream
         subtitleMessage = nil
         errorMessage = nil
-        let item = AVPlayerItem(url: url)
-        player.automaticallyWaitsToMinimizeStalling = true
-        player.replaceCurrentItem(with: item)
+        isBuffering = true
+        startIfReady()
+    }
 
-        statusCancellable = item.publisher(for: \.status)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] status in
-                guard let self = self else { return }
-                if status == .failed {
-                    let detail = item.error?.localizedDescription ?? "The stream did not start."
-                    self.errorMessage = detail
-                }
-            }
-
-        failedObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
-            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-            self?.errorMessage = error?.localizedDescription ?? "Playback stopped with an error."
-        }
-
-        let interval = CMTime(seconds: 0.35, preferredTimescale: 600)
-        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            guard let self = self, self.subtitlesOn else { return }
-            let seconds = CMTimeGetSeconds(time)
-            if seconds.isFinite {
-                self.currentCue = SubtitleService.cue(at: seconds, in: self.cues)?.text
-            } else {
-                self.currentCue = nil
-            }
-        }
+    private func startIfReady() {
+        guard didLoad, !didStart, drawable != nil, let stream = pendingStream, let url = stream.url else { return }
+        didStart = true
+        let media = VLCMedia(url: url)
+        // VLCKit handles MKV, H.264, HEVC, AC3, DTS and TrueHD, and HLS live streams.
+        media.addOption(":network-caching=\(live ? 1200 : 1500)")
+        media.addOption(":live-caching=1200")
+        media.addOption(":no-video-title-show")
+        media.addOption(":no-sub-autodetect-file")
+        player.media = media
         player.play()
+    }
+
+    func togglePlayPause() {
+        if player.isPlaying {
+            player.pause()
+        } else {
+            player.play()
+        }
+    }
+
+    func seek(by seconds: Double) {
+        guard !live else { return }
+        let now = Double(player.time.value?.doubleValue ?? 0) / 1000
+        let total = Double(player.media?.length.value?.doubleValue ?? 0) / 1000
+        guard total > 0 else { return }
+        let target = max(0, min(total - 1, now + seconds))
+        player.position = Float(target / total)
+    }
+
+    private func updateTime() {
+        let milliseconds = Double(player.time.value?.doubleValue ?? 0)
+        let seconds = max(0, milliseconds / 1000)
+        currentSeconds = seconds
+        let total = Double(player.media?.length.value?.doubleValue ?? 0) / 1000
+        if total > 0 { durationSeconds = total }
+        guard subtitlesOn else { return }
+        currentCue = SubtitleService.cue(at: seconds, in: cues)?.text
+    }
+
+    private func handleState() {
+        switch player.state {
+        case .opening, .buffering:
+            isBuffering = true
+        case .playing:
+            isBuffering = false
+            isPlaying = true
+            errorMessage = nil
+            if !didDisableVLCSubtitles {
+                player.currentVideoSubTitleIndex = -1
+                didDisableVLCSubtitles = true
+            }
+        case .paused:
+            isBuffering = false
+            isPlaying = false
+        case .ended:
+            isBuffering = false
+            isPlaying = false
+        case .error:
+            isBuffering = false
+            isPlaying = false
+            errorMessage = "This stream could not be played. Pick another stream or try a different link."
+        case .stopped:
+            isBuffering = false
+            isPlaying = false
+        case .esAdded:
+            player.currentVideoSubTitleIndex = -1
+        @unknown default:
+            break
+        }
+    }
+
+    @objc func mediaPlayerStateChanged(_ aNotification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.handleState()
+        }
+    }
+
+    @objc func mediaPlayerTimeChanged(_ aNotification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            self?.updateTime()
+        }
     }
 
     func enableSubtitles(tracks: [SubtitleTrack]) async {
@@ -83,10 +159,8 @@ final class PlayerController: ObservableObject {
             cues = loaded
             subtitlesOn = true
             subtitleLabel = "Subtitles: English"
-            let seconds = CMTimeGetSeconds(player.currentTime())
-            if seconds.isFinite {
-                currentCue = SubtitleService.cue(at: seconds, in: cues)?.text
-            }
+            let seconds = Double(player.time.value?.doubleValue ?? 0) / 1000
+            currentCue = SubtitleService.cue(at: seconds, in: cues)?.text
         } catch {
             subtitlesOn = false
             subtitleLabel = "Subtitles: Off"
@@ -96,38 +170,33 @@ final class PlayerController: ObservableObject {
     }
 
     func stop() {
-        player.pause()
-        if let observer = timeObserver {
-            player.removeTimeObserver(observer)
-            timeObserver = nil
-        }
-        statusCancellable?.cancel()
-        statusCancellable = nil
-        if let observer = failedObserver {
-            NotificationCenter.default.removeObserver(observer)
-            failedObserver = nil
-        }
-        player.replaceCurrentItem(with: nil)
+        player.stop()
+        player.drawable = nil
+        player.media = nil
+        pendingStream = nil
         didLoad = false
+        didStart = false
+        didDisableVLCSubtitles = false
         currentCue = nil
+        isPlaying = false
+        isBuffering = false
     }
 }
 
-struct PlayerSurface: UIViewControllerRepresentable {
-    let player: AVPlayer
+struct VLCVideoSurface: UIViewRepresentable {
+    let controller: PlayerController
 
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        controller.player = player
-        controller.showsPlaybackControls = true
-        controller.videoGravity = .resizeAspect
-        return controller
+    func makeUIView(context: Context) -> UIView {
+        let view = PlayerSurfaceView()
+        view.backgroundColor = .black
+        controller.attach(view)
+        return view
     }
 
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        if controller.player !== player {
-            controller.player = player
-        }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+
+    private final class PlayerSurfaceView: UIView {
+        override class var layerClass: AnyClass { CALayer.self }
     }
 }
 
@@ -147,11 +216,24 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            PlayerSurface(player: controller.player)
+            VLCVideoSurface(controller: controller)
                 .ignoresSafeArea()
 
+            if controller.isBuffering && controller.errorMessage == nil {
+                VStack(spacing: 14) {
+                    ProgressView()
+                        .scaleEffect(1.3)
+                    Text(isLive ? "Starting the channel…" : "Starting the stream…")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                }
+                .padding(.horizontal, 30)
+                .padding(.vertical, 22)
+                .background(RoundedRectangle(cornerRadius: 18).fill(Color.black.opacity(0.55)))
+            }
+
             VStack(spacing: 0) {
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: 14) {
                     PlayerControlButton(action: { onExit() }) {
                         Label("Back", systemImage: "chevron.left")
                     }
@@ -160,16 +242,16 @@ struct PlayerView: View {
                         if isLive {
                             Circle().fill(Color.appRed).frame(width: 10, height: 10)
                             Text("LIVE")
-                                .font(.system(size: 15, weight: .heavy))
+                                .font(.system(size: 16, weight: .heavy))
                                 .tracking(1.2)
                         }
                         Text(title)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 22, weight: .semibold))
                             .lineLimit(1)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
                     .background(Capsule().fill(Color.black.opacity(0.62)))
 
                     Spacer()
@@ -194,10 +276,10 @@ struct PlayerView: View {
 
                 if let message = controller.subtitleMessage {
                     Text(message)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
                         .background(Capsule().fill(Color.black.opacity(0.72)))
                         .padding(.top, 10)
                 }
@@ -206,7 +288,7 @@ struct PlayerView: View {
 
                 if let cue = controller.currentCue, controller.subtitlesOn {
                     Text(cue)
-                        .font(.system(size: 34, weight: .semibold))
+                        .font(.system(size: 38, weight: .semibold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
@@ -216,6 +298,32 @@ struct PlayerView: View {
                         .padding(.bottom, 70)
                         .allowsHitTesting(false)
                 }
+
+                if controller.errorMessage == nil && !isLive {
+                    VStack(spacing: 10) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.24))
+                                Capsule().fill(Color.appPurpleLight)
+                                    .frame(width: max(6, geo.size.width * progressFraction))
+                            }
+                        }
+                        .frame(height: 6)
+                        HStack {
+                            Text(formatTime(controller.currentSeconds))
+                            Spacer()
+                            Text(controller.isPlaying ? "Playing" : "Paused")
+                            Spacer()
+                            Text(formatTime(controller.durationSeconds))
+                        }
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .monospacedDigit()
+                    }
+                    .padding(.horizontal, 52)
+                    .padding(.bottom, 26)
+                    .allowsHitTesting(false)
+                }
             }
 
             if let error = controller.errorMessage {
@@ -224,15 +332,15 @@ struct PlayerView: View {
                         .font(.system(size: 46))
                         .foregroundStyle(Color.appGold)
                     Text("Cannot play this stream")
-                        .font(.system(size: 34, weight: .bold))
+                        .font(.system(size: 36, weight: .bold))
                     Text(error)
-                        .font(.system(size: 19))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: 21))
+                        .foregroundStyle(.white.opacity(0.78))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 760)
                     HStack(spacing: 16) {
                         PlayerControlButton(prominent: true, action: { onExit() }) {
-                            Text("Back")
+                            Text("Back to streams")
                         }
                         if isLive, let onGuide = onGuide {
                             PlayerControlButton(action: onGuide) {
@@ -256,6 +364,24 @@ struct PlayerView: View {
         .onExitCommand {
             onExit()
         }
+        .onPlayPauseCommand {
+            controller.togglePlayPause()
+        }
+    }
+
+    private var progressFraction: Double {
+        guard controller.durationSeconds > 0 else { return 0 }
+        return max(0, min(1, controller.currentSeconds / controller.durationSeconds))
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds)
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
+        return String(format: "%d:%02d", m, s)
     }
 
     private var subtitleButtonTitle: String {
@@ -280,10 +406,10 @@ struct PlayerView: View {
             Button(action: action) {
                 FocusReader { focused in
                     label()
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
                         .background(
                             Capsule().fill(
                                 prominent ? Color.appPurple.opacity(focused ? 0.95 : 0.80) : (tint ?? Color.black.opacity(0.58)).opacity(focused ? 0.95 : 0.80)
