@@ -99,11 +99,7 @@ struct SignInView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
-    @State private var qrCode: String?
-    @State private var qrLink: String?
-    @State private var qrImage: UIImage?
-    @State private var qrStatus = ""
-    @State private var qrError: String?
+    @StateObject private var qr = QRLoginController()
     @State private var qrRequest = 0
     @Namespace private var signInFocus
 
@@ -231,8 +227,14 @@ struct SignInView: View {
             .padding(60)
         }
         .task(id: "\(mode)-\(qrRequest)") {
-            guard mode == .qr else { return }
-            await runQRLogin()
+            if mode == .qr {
+                qr.start(model: model)
+            } else {
+                qr.stop()
+            }
+        }
+        .onDisappear {
+            qr.stop()
         }
     }
 
@@ -241,13 +243,13 @@ struct SignInView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 18)
                     .fill(Color.white)
-                if let qrImage = qrImage {
+                if let qrImage = qr.image {
                     Image(uiImage: qrImage)
                         .interpolation(.none)
                         .resizable()
                         .scaledToFit()
                         .padding(12)
-                } else if qrError != nil {
+                } else if qr.error != nil {
                     Image(systemName: "qrcode")
                         .font(.system(size: 74, weight: .medium))
                         .foregroundStyle(Color.appInk.opacity(0.35))
@@ -260,11 +262,11 @@ struct SignInView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
 
             VStack(alignment: .leading, spacing: 10) {
-                if let qrCode = qrCode {
+                if let qrCode = qr.code {
                     Text("Code \(qrCode)")
                         .font(.system(size: 27, weight: .heavy, design: .monospaced))
                         .foregroundStyle(.white)
-                    if let qrLink = qrLink {
+                    if let qrLink = qr.link {
                         Text(qrLink)
                             .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(.white.opacity(0.72))
@@ -275,13 +277,13 @@ struct SignInView: View {
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
-                if let error = qrError, !error.isEmpty {
+                if let error = qr.error, !error.isEmpty {
                     Text(error)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.appRed)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if !qrStatus.isEmpty {
-                    Text(qrStatus)
+                } else if !qr.status.isEmpty {
+                    Text(qr.status)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color.appGoldBright)
                         .fixedSize(horizontal: false, vertical: true)
@@ -295,64 +297,6 @@ struct SignInView: View {
         .frame(maxWidth: 620, alignment: .leading)
     }
 
-    @MainActor
-    private func runQRLogin() async {
-        model.errorMessage = nil
-        qrCode = nil
-        qrLink = nil
-        qrImage = nil
-        qrError = nil
-        qrStatus = "Getting a sign-in code…"
-        while !Task.isCancelled && mode == .qr {
-            do {
-                let link = try await StremioAPI.createDeviceLink()
-                if Task.isCancelled || mode != .qr { return }
-                qrCode = link.code
-                qrLink = link.link
-                qrImage = QRCodeGenerator.image(from: link.link)
-                qrError = nil
-                qrStatus = "Waiting for you to approve on your phone…"
-                let deadline = Date().addingTimeInterval(240)
-                var approvedKey: String?
-                var failures = 0
-                while !Task.isCancelled && mode == .qr && Date() < deadline {
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    if Task.isCancelled || mode != .qr { return }
-                    do {
-                        if let key = try await StremioAPI.readDeviceLinkAuthKey(code: link.code) {
-                            approvedKey = key
-                            break
-                        }
-                        failures = 0
-                    } catch {
-                        failures += 1
-                        if failures >= 3 {
-                            qrError = error.localizedDescription
-                            qrStatus = ""
-                            return
-                        }
-                    }
-                }
-                if Task.isCancelled || mode != .qr { return }
-                if let key = approvedKey {
-                    qrStatus = "Approved. Signing you in…"
-                    qrError = nil
-                    await model.signIn(authKey: key)
-                    if model.isSignedIn { return }
-                    qrError = model.errorMessage ?? "Sign-in failed. Get a new code and try again."
-                    qrStatus = ""
-                    return
-                }
-                qrStatus = "Code expired. Getting a new code…"
-            } catch {
-                if Task.isCancelled || mode != .qr { return }
-                qrError = error.localizedDescription
-                qrStatus = ""
-                return
-            }
-        }
-    }
-
     private func selectMode(_ newMode: SignInMode) {
         guard mode != newMode else { return }
         mode = newMode
@@ -362,7 +306,7 @@ struct SignInView: View {
     private var canSubmit: Bool {
         switch mode {
         case .qr:
-            return true
+            return false
         case .email:
             return !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
         case .token:

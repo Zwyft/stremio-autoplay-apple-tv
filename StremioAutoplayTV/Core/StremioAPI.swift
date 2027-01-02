@@ -91,12 +91,21 @@ struct StremioAPI {
             throw StremioError.message("Stremio sign-in answered with error \(http.statusCode).")
         }
         guard let raw = try? JSONSerialization.jsonObject(with: data, options: []),
-              let object = raw as? [String: Any] else { return nil }
-        guard let result = object["result"] as? [String: Any],
-              let authKey = result["authKey"] as? String, !authKey.isEmpty else {
-            return nil
+              let object = raw as? [String: Any] else {
+            throw StremioError.message("Stremio sign-in sent an answer the app could not read.")
         }
-        return authKey
+        if let result = object["result"] as? [String: Any],
+           let authKey = (result["authKey"] as? String) ?? (result["auth_key"] as? String),
+           !authKey.isEmpty {
+            return authKey
+        }
+        if let error = object["error"] as? [String: Any] {
+            let errorCode = error["code"] as? Int ?? 0
+            if errorCode == 101 { return nil }
+            let message = error["message"] as? String ?? "Stremio sign-in failed."
+            throw StremioError.message(message)
+        }
+        return nil
     }
 
     static func login(email: String, password: String) async throws -> (authKey: String, user: StremioUser) {

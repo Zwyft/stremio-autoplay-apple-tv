@@ -20,3 +20,88 @@ enum QRCodeGenerator {
         return UIImage(cgImage: cgImage)
     }
 }
+
+@MainActor
+final class QRLoginController: ObservableObject {
+    @Published private(set) var code: String?
+    @Published private(set) var link: String?
+    @Published private(set) var image: UIImage?
+    @Published private(set) var status = ""
+    @Published private(set) var error: String?
+
+    private var task: Task<Void, Never>?
+
+    func start(model: AppModel) {
+        stop()
+        task = Task { [weak self, weak model] in
+            guard let self, let model else { return }
+            await self.run(model: model)
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    private func run(model: AppModel) async {
+        while !Task.isCancelled {
+            code = nil
+            link = nil
+            image = nil
+            error = nil
+            status = "Getting a sign-in code…"
+            do {
+                let created = try await StremioAPI.createDeviceLink()
+                if Task.isCancelled { return }
+                code = created.code
+                link = created.link
+                image = QRCodeGenerator.image(from: created.link)
+                status = "Waiting for you to approve on your phone…"
+                let deadline = Date().addingTimeInterval(240)
+                var approvedKey: String?
+                var failures = 0
+                while !Task.isCancelled && Date() < deadline {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    if Task.isCancelled { return }
+                    do {
+                        if let key = try await StremioAPI.readDeviceLinkAuthKey(code: created.code) {
+                            approvedKey = key
+                            break
+                        }
+                        failures = 0
+                    } catch {
+                        if Task.isCancelled { return }
+                        failures += 1
+                        if failures >= 3 {
+                            self.error = error.localizedDescription
+                            status = ""
+                            return
+                        }
+                    }
+                }
+                if Task.isCancelled { return }
+                if let key = approvedKey {
+                    status = "Approved. Signing you in…"
+                    error = nil
+                    // Keep account loading alive after this view closes.
+                    let signIn = Task { @MainActor in
+                        await model.signIn(authKey: key)
+                    }
+                    await signIn.value
+                    if model.isSignedIn { return }
+                    if Task.isCancelled { return }
+                    error = model.errorMessage ?? "Sign-in failed. Get a new code and try again."
+                    status = ""
+                    return
+                }
+                status = "Code expired. Getting a new code…"
+            } catch {
+                if Task.isCancelled { return }
+                error = error.localizedDescription
+                status = ""
+                return
+            }
+        }
+    }
+}
