@@ -210,11 +210,10 @@ struct DetailView: View {
         .focusScope(focusScope)
         .onExitCommand { dismiss() }
         .task {
-            // Movies can focus Play at once. Series wait for the episode list so
-            // focus goes to Play when it is enabled, or to Choose stream.
-            if item.type != "series" {
-                requestInitialFocus()
-            }
+            // Focus at once. A series without episodes focuses Choose stream;
+            // it moves to Play after the episode list arrives if the user has
+            // not moved.
+            requestInitialFocus()
             let loaded = await model.loadDetails(for: item)
             details = loaded
             if selectedVideo == nil {
@@ -229,7 +228,10 @@ struct DetailView: View {
                 didAutoOpen = true
                 openStreams(autoplay: true)
             }
-            requestInitialFocus()
+            if display.type == "series", selectedVideo != nil, chooseStreamFocused, playRoute == nil {
+                chooseStreamFocused = false
+                playFocused = true
+            }
         }
         .fullScreenCover(item: $playRoute) { route in
             StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream)
@@ -243,8 +245,8 @@ struct DetailView: View {
         return "Play"
     }
 
-    /// Series details fill in after the network reply. Focus the enabled action
-    /// on the next run loop so it does not wait behind a timer.
+    /// Focus the enabled action on the next run loop so it does not wait behind
+    /// a timer. A series without episodes focuses Choose stream instead.
     private func requestInitialFocus() {
         guard !didRequestInitialFocus else { return }
         didRequestInitialFocus = true

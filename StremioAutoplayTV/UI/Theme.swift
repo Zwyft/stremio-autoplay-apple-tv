@@ -270,7 +270,6 @@ struct FocusableCard<Content: View>: View {
                 content()
                     .contentShape(Rectangle())
                     .scaleEffect(focused ? focusedScale : 1.0)
-                    .shadow(color: .black.opacity(focused ? 0.40 : 0), radius: focused ? 14 : 0, x: 0, y: focused ? 8 : 0)
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius + 2)
                             .stroke(Color.white.opacity(focused ? 0.92 : 0.0), lineWidth: 3)
