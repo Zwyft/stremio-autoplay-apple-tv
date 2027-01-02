@@ -1,0 +1,15 @@
+Package: app.stremioorigin.appletv
+Name: Stremio Autoplay
+Version: 0.5.0
+Architecture: appletvos-arm64
+Description: Stremio Autoplay for Apple TV HD
+Maintainer: Zwyft
+Author: Zwyft
+Section: Tweaks
+Priority: optional
+Installed-Size: 39762
+Depends: firmware (>= 26.0), uikittools
+Filename: debs/stremio-autoplay-tvos_0.5.0_appletvos-arm64.deb
+Size: 17114100
+SHA256: 25053cccec976dc4f6c915a435c339bfc1da48ef3e92d97d2ba1ce228872084e
+

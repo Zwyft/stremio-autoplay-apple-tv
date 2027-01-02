@@ -1,0 +1,14 @@
+Origin: Stremio Autoplay
+Label: Stremio Autoplay
+Suite: stable
+Version: 1.0
+Codename: tvos
+Architectures: appletvos-arm64
+Components: main
+Description: Stremio Autoplay for Apple TV HD
+MD5Sum:
+ deaf5200ad67d0b8d64aa901a6b6ad9d 430 Packages
+ 9a22e4dd96f8d44b9a85e356781dfad3 318 Packages.gz
+SHA256:
+ fb128d5530c26478aa6e4d2bad238cc612597d4b4fe831fa66a80ffb32ba772c 430 Packages
+ c09cd61f40473ab1ff5fdc5e550650a3b7b39ffbfb929f33fdd4288c6d74e983 318 Packages.gz
