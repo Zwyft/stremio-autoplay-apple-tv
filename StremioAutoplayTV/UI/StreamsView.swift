@@ -3,8 +3,9 @@ import SwiftUI
 struct StreamsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let request: PlayRequest
-    let autoplay: Bool
+    @State private var request: PlayRequest
+    @State private var autoplay: Bool
+    @State private var upNext: [PlayRequest]
 
     @State private var ranked: [RankedStream] = []
     @State private var best: RankedStream?
@@ -22,6 +23,12 @@ struct StreamsView: View {
     @State private var attemptedCount = 0
     @Namespace private var listScope
 
+    init(request: PlayRequest, autoplay: Bool, upNext: [PlayRequest] = []) {
+        _request = State(initialValue: request)
+        _autoplay = State(initialValue: autoplay)
+        _upNext = State(initialValue: upNext)
+    }
+
     var body: some View {
         ZStack {
             Color.appBackground.ignoresSafeArea()
@@ -36,7 +43,9 @@ struct StreamsView: View {
                         self.fallbackQueue = []
                         if self.notice?.hasPrefix("Stream ") == true { self.notice = nil }
                     },
-                    onFailure: autoplay ? { _ in handlePlaybackFailure() } : nil
+                    onFailure: autoplay ? { _ in handlePlaybackFailure() } : nil,
+                    nextEpisodeLabel: nextEpisodeLabel,
+                    onNextEpisode: upNext.isEmpty ? nil : { startNextEpisode() }
                 )
                 .id(playing.id)
             } else {
@@ -124,6 +133,36 @@ struct StreamsView: View {
                 notice = "The best stream did not play. Pick another link from the list."
             }
         }
+    }
+
+    private var nextEpisodeLabel: String? {
+        guard let next = upNext.first else { return nil }
+        if let label = next.episodeLabel, !label.isEmpty { return label }
+        return "Next episode"
+    }
+
+    private func startNextEpisode() {
+        guard let next = upNext.first else { return }
+        upNext.removeFirst()
+        request = next
+        // Up next uses the normal Play rules: auto-play when the setting is on,
+        // otherwise open the stream list for the next episode.
+        autoplay = model.autoPlayBestStream
+        playing = nil
+        ranked = []
+        best = nil
+        errorText = nil
+        notice = nil
+        autoplayStatus = nil
+        speedNote = nil
+        selectedAddon = nil
+        didAutoPlay = false
+        didAutoFocusBest = false
+        fallbackQueue = []
+        attemptedCount = 0
+        didLoad = false
+        loading = true
+        Task { await load() }
     }
 
     private func formatMbps(_ value: Double) -> String {

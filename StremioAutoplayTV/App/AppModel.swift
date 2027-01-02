@@ -501,6 +501,10 @@ final class AppModel {
         )
     }
 
+    func upNextRequests(for item: CatalogItem, after video: MetaVideo?) -> [PlayRequest] {
+        return item.episodesAfter(video).map { makePlayRequest(for: item, video: $0) }
+    }
+
     func rankedStreams(for request: PlayRequest) async -> [RankedStream] {
         let streams = await StremioAPI.fetchStreams(type: request.type, id: request.videoId, addons: addons)
         return StreamPicker.rank(streams: streams, runtimeMinutes: request.runtimeMinutes)

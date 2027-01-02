@@ -289,6 +289,16 @@ struct CatalogItem: Identifiable, Equatable, Hashable {
     }
 }
 
+extension CatalogItem {
+    /// Episodes after the given episode, in season and episode order.
+    func episodesAfter(_ video: MetaVideo?) -> [MetaVideo] {
+        guard type == "series", let video = video,
+              let index = videos.firstIndex(where: { $0.id == video.id }),
+              index + 1 < videos.count else { return [] }
+        return Array(videos[(index + 1)...])
+    }
+}
+
 struct LibraryItem: Identifiable, Equatable, Hashable {
     let id: String
     let name: String

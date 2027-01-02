@@ -4,6 +4,7 @@ struct PlayRoute: Identifiable {
     let id = UUID()
     let request: PlayRequest
     let autoplay: Bool
+    var upNext: [PlayRequest] = []
 }
 
 struct DetailView: View {
@@ -237,7 +238,7 @@ struct DetailView: View {
             }
         }
         .fullScreenCover(item: $playRoute) { route in
-            StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream)
+            StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream, upNext: route.upNext)
         }
     }
 
@@ -264,8 +265,10 @@ struct DetailView: View {
     }
 
     private func openStreams(autoplay: Bool) {
-        let request = model.makePlayRequest(for: display, video: display.type == "series" ? selectedVideo : nil)
-        playRoute = PlayRoute(request: request, autoplay: autoplay)
+        let video = display.type == "series" ? (selectedVideo ?? firstEpisode) : nil
+        let request = model.makePlayRequest(for: display, video: video)
+        let upNext = model.upNextRequests(for: display, after: video)
+        playRoute = PlayRoute(request: request, autoplay: autoplay, upNext: upNext)
     }
 }
 

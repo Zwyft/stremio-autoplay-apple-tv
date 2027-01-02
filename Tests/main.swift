@@ -247,4 +247,48 @@ let deadHealthPlan = await AutoPlayEngine.preparePlan(
 check(deadHealthPlan.chosen?.id == hdHeavy.id, "all dead health checks start the best playable stream")
 check(deadHealthPlan.fallbacks.map { $0.id } == [hdLight.id, sdLight.id], "all dead health checks keep the fallback queue")
 check(deadHealthCalls == 3 && deadFullCalls == 0, "saved speed path never runs the full probe")
+
+// Up next episode order tests
+let upNextEpisodes = [
+    MetaVideo(id: "tt1:1:1", title: "One", overview: "", thumbnail: nil, season: 1, episode: 1, released: nil),
+    MetaVideo(id: "tt1:1:2", title: "Two", overview: "", thumbnail: nil, season: 1, episode: 2, released: nil),
+    MetaVideo(id: "tt1:2:1", title: "Three", overview: "", thumbnail: nil, season: 2, episode: 1, released: nil)
+]
+let seriesItem = CatalogItem(
+    id: "tt1",
+    type: "series",
+    name: "Test Show",
+    poster: nil,
+    background: nil,
+    logo: nil,
+    description: "",
+    releaseInfo: "",
+    imdbRating: "",
+    runtime: "",
+    cast: [],
+    genres: [],
+    videos: upNextEpisodes
+)
+check(seriesItem.episodesAfter(upNextEpisodes[0]).map { $0.id } == ["tt1:1:2", "tt1:2:1"], "up next lists the remaining episodes in order")
+check(seriesItem.episodesAfter(upNextEpisodes[1]).map { $0.id } == ["tt1:2:1"], "up next moves to the next season")
+check(seriesItem.episodesAfter(upNextEpisodes[2]).isEmpty, "last episode has no up next episode")
+check(seriesItem.episodesAfter(nil).isEmpty, "series with no current episode has no up next episode")
+let missingEpisode = MetaVideo(id: "tt1:9:9", title: "Missing", overview: "", thumbnail: nil, season: 9, episode: 9, released: nil)
+check(seriesItem.episodesAfter(missingEpisode).isEmpty, "episode outside the series has no up next episode")
+let movieItem = CatalogItem(
+    id: "tt2",
+    type: "movie",
+    name: "Test Movie",
+    poster: nil,
+    background: nil,
+    logo: nil,
+    description: "",
+    releaseInfo: "",
+    imdbRating: "",
+    runtime: "",
+    cast: [],
+    genres: [],
+    videos: upNextEpisodes
+)
+check(movieItem.episodesAfter(upNextEpisodes[0]).isEmpty, "movie has no up next episode")
 print("picker tests passed")

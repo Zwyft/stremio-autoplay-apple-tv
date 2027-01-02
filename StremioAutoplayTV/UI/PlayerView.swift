@@ -15,6 +15,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     var currentCue: String?
     var errorMessage: String?
     var isPlaying = false
+    var didEnd = false
     var isBuffering = true
     var currentSeconds: Double = 0
     var durationSeconds: Double = 0
@@ -59,6 +60,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         pendingStream = stream
         subtitleMessage = nil
         errorMessage = nil
+        didEnd = false
         isBuffering = true
         startIfReady()
     }
@@ -190,6 +192,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
             cancelStallWatchdog()
             isBuffering = false
             isPlaying = true
+            didEnd = false
             errorMessage = nil
             if !didDisableVLCSubtitles {
                 player.currentVideoSubTitleIndex = -1
@@ -207,6 +210,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
             cancelStallWatchdog()
             isBuffering = false
             isPlaying = false
+            didEnd = true
         case .error:
             reportFailure(live
                 ? "This channel could not be played. Pick another channel or try a different link."
@@ -290,6 +294,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         didDisableVLCSubtitles = false
         currentCue = nil
         isPlaying = false
+        didEnd = false
         isBuffering = false
     }
 }
@@ -311,6 +316,8 @@ struct VLCVideoSurface: UIViewRepresentable {
 /// this strip, not the player controls around it.
 private struct PlayerProgressView: View {
     let controller: PlayerController
+    var nearEndLeadSeconds: Double = 20
+    var onNearEnd: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 10) {
@@ -332,6 +339,13 @@ private struct PlayerProgressView: View {
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white.opacity(0.82))
             .monospacedDigit()
+        }
+        .onChange(of: controller.currentSeconds) { _, current in
+            guard let onNearEnd, controller.errorMessage == nil else { return }
+            let remaining = controller.durationSeconds - current
+            if remaining > 0, remaining <= nearEndLeadSeconds {
+                onNearEnd()
+            }
         }
     }
 
@@ -360,10 +374,18 @@ struct PlayerView: View {
     let onExit: () -> Void
     var onGuide: (() -> Void)? = nil
     var onFailure: ((String) -> Void)? = nil
+    var nextEpisodeLabel: String? = nil
+    var onNextEpisode: (() -> Void)? = nil
 
     @State private var controller = PlayerController()
     @State private var subtitleTracks: [SubtitleTrack] = []
     @State private var loadingSubtitles = false
+    @State private var upNextScheduled = false
+    @State private var upNextCountdown: Int?
+    @State private var upNextTask: Task<Void, Never>?
+
+    private let upNextLeadSeconds: Double = 20
+    private let upNextCountdownSeconds = 10
 
     var body: some View {
         ZStack {
@@ -452,10 +474,14 @@ struct PlayerView: View {
                 }
 
                 if controller.errorMessage == nil && !isLive {
-                    PlayerProgressView(controller: controller)
-                        .padding(.horizontal, 52)
-                        .padding(.bottom, 26)
-                        .allowsHitTesting(false)
+                    PlayerProgressView(
+                        controller: controller,
+                        nearEndLeadSeconds: upNextLeadSeconds,
+                        onNearEnd: (nextEpisodeLabel != nil && onNextEpisode != nil) ? { scheduleUpNext() } : nil
+                    )
+                    .padding(.horizontal, 52)
+                    .padding(.bottom, 26)
+                    .allowsHitTesting(false)
                 }
             }
 
@@ -487,6 +513,11 @@ struct PlayerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.12), lineWidth: 1))
                 .padding(40)
             }
+
+            if let seconds = upNextCountdown, let label = nextEpisodeLabel, controller.errorMessage == nil {
+                upNextCard(label: label, seconds: seconds)
+                    .transition(.opacity)
+            }
         }
         .onAppear {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -495,13 +526,84 @@ struct PlayerView: View {
             controller.load(stream: stream, isLive: isLive)
         }
         .onDisappear {
+            upNextTask?.cancel()
+            upNextTask = nil
             controller.stop()
         }
         .onExitCommand {
-            onExit()
+            if upNextCountdown != nil {
+                cancelUpNext()
+            } else {
+                onExit()
+            }
         }
         .onPlayPauseCommand {
             controller.togglePlayPause()
+        }
+        .onChange(of: controller.didEnd) { _, ended in
+            // If the stream ends before the near-end card starts, go to the next episode now.
+            if ended { scheduleUpNext() }
+        }
+    }
+
+    private func upNextCard(label: String, seconds: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("UP NEXT")
+                .font(.system(size: 15, weight: .heavy))
+                .tracking(1.6)
+                .foregroundStyle(Color.appGoldBright)
+            Text(label)
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(seconds > 0 ? "Starts in \(seconds)" : "Starting…")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.84))
+                .monospacedDigit()
+            Text("Press Menu to cancel")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
+        .frame(width: 380, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Color.black.opacity(0.82)))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .padding(.trailing, 52)
+        .padding(.bottom, 104)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .allowsHitTesting(false)
+    }
+
+    private func scheduleUpNext() {
+        guard !upNextScheduled, nextEpisodeLabel != nil, onNextEpisode != nil else { return }
+        upNextScheduled = true
+        withAnimation(.easeOut(duration: 0.2)) {
+            upNextCountdown = upNextCountdownSeconds
+        }
+        upNextTask?.cancel()
+        upNextTask = Task { @MainActor in
+            while let remaining = upNextCountdown, remaining > 0 {
+                if controller.didEnd { break }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled { return }
+                if controller.didEnd { break }
+                // Hold the countdown while paused.
+                if !controller.isPlaying { continue }
+                upNextCountdown = remaining - 1
+            }
+            guard !Task.isCancelled else { return }
+            upNextTask = nil
+            guard controller.errorMessage == nil else { return }
+            onNextEpisode?()
+        }
+    }
+
+    private func cancelUpNext() {
+        upNextTask?.cancel()
+        upNextTask = nil
+        withAnimation(.easeOut(duration: 0.2)) {
+            upNextCountdown = nil
         }
     }
 
