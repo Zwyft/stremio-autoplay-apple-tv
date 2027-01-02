@@ -113,6 +113,7 @@ struct HeroView: View {
     let onPlay: () -> Void
     let onOpen: () -> Void
     @FocusState private var playFocused: Bool
+    @State private var didRequestInitialFocus = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -193,6 +194,13 @@ struct HeroView: View {
         .frame(height: 478)
         .clipped()
         .focusSection()
+        .onAppear {
+            guard !didRequestInitialFocus else { return }
+            didRequestInitialFocus = true
+            DispatchQueue.main.async {
+                playFocused = true
+            }
+        }
     }
 }
 
