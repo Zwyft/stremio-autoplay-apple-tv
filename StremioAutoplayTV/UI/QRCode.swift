@@ -91,14 +91,14 @@ final class QRLoginController: ObservableObject {
                     await signIn.value
                     if model.isSignedIn { return }
                     if Task.isCancelled { return }
-                    error = model.errorMessage ?? "Sign-in failed. Get a new code and try again."
+                    self.error = model.errorMessage ?? "Sign-in failed. Get a new code and try again."
                     status = ""
                     return
                 }
                 status = "Code expired. Getting a new code…"
             } catch {
                 if Task.isCancelled { return }
-                error = error.localizedDescription
+                self.error = error.localizedDescription
                 status = ""
                 return
             }
