@@ -97,6 +97,45 @@ struct StreamProbeResult: Equatable {
     }
 }
 
+/// A line speed measured by a full stream probe.
+struct SavedLineSpeed: Equatable {
+    let mbps: Double
+    let measuredAt: Date
+
+    func isFresh(now: Date = Date(), maxAge: TimeInterval = LineSpeedCache.maxAge) -> Bool {
+        let age = now.timeIntervalSince(measuredAt)
+        return age >= 0 && age < maxAge
+    }
+}
+
+/// Keeps the last measured line speed for a short time so Play can skip the
+/// full speed probe and only check stream health.
+enum LineSpeedCache {
+    static let speedKey = "lastLineSpeedMbps"
+    static let dateKey = "lastLineSpeedAt"
+    static let maxAge: TimeInterval = 30 * 60
+
+    static func save(_ mbps: Double, at date: Date = Date(), defaults: UserDefaults = .standard) {
+        guard mbps.isFinite, mbps > 0 else { return }
+        defaults.set(mbps, forKey: speedKey)
+        defaults.set(date.timeIntervalSince1970, forKey: dateKey)
+    }
+
+    static func load(now: Date = Date(), defaults: UserDefaults = .standard) -> SavedLineSpeed? {
+        guard defaults.object(forKey: speedKey) != nil, defaults.object(forKey: dateKey) != nil else { return nil }
+        let mbps = defaults.double(forKey: speedKey)
+        let stamp = defaults.double(forKey: dateKey)
+        guard mbps.isFinite, mbps > 0, stamp > 0 else { return nil }
+        let saved = SavedLineSpeed(mbps: mbps, measuredAt: Date(timeIntervalSince1970: stamp))
+        return saved.isFresh(now: now) ? saved : nil
+    }
+
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: speedKey)
+        defaults.removeObject(forKey: dateKey)
+    }
+}
+
 enum StreamPicker {
     static let tv = TVCaps.appleTVHD
     static let speedHeadroom = 1.15

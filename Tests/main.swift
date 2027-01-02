@@ -161,4 +161,25 @@ do {
 } catch {
     check(true, "download with wrong size is rejected")
 }
+
+// Saved line speed cache tests
+let suiteName = "LineSpeedCacheTests-\(UUID().uuidString)"
+let cacheDefaults = UserDefaults(suiteName: suiteName)!
+cacheDefaults.removePersistentDomain(forName: suiteName)
+let measuredAt = Date(timeIntervalSince1970: 1_800_000_000)
+check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "no saved line speed returns nil")
+LineSpeedCache.save(18.5, at: measuredAt, defaults: cacheDefaults)
+let freshSpeed = LineSpeedCache.load(now: measuredAt.addingTimeInterval(600), defaults: cacheDefaults)
+check(freshSpeed?.mbps == 18.5, "saved line speed loads within 10 minutes")
+check(freshSpeed?.measuredAt == measuredAt, "saved line speed keeps its measurement time")
+check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(LineSpeedCache.maxAge - 1), defaults: cacheDefaults) != nil, "saved line speed is valid just before 30 minutes")
+check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(LineSpeedCache.maxAge), defaults: cacheDefaults) == nil, "saved line speed expires after 30 minutes")
+check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(-5), defaults: cacheDefaults) == nil, "saved line speed with a future time is ignored")
+LineSpeedCache.clear(defaults: cacheDefaults)
+check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "cleared line speed returns nil")
+LineSpeedCache.save(0, at: measuredAt, defaults: cacheDefaults)
+check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "zero line speed is not saved")
+LineSpeedCache.save(-4, at: measuredAt, defaults: cacheDefaults)
+check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "negative line speed is not saved")
+cacheDefaults.removePersistentDomain(forName: suiteName)
 print("picker tests passed")

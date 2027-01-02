@@ -91,7 +91,8 @@ struct StreamsView: View {
                     didAutoPlay = true
                     attemptedCount = 1
                     if let speed = plan.measuredMbps {
-                        speedNote = "Line check \(formatMbps(speed)) Mbps · stream needs \(formatMbps(chosen.needMbps)) Mbps"
+                        let prefix = plan.usedSavedSpeed ? "Saved line check" : "Line check"
+                        speedNote = "\(prefix) \(formatMbps(speed)) Mbps · stream needs \(formatMbps(chosen.needMbps)) Mbps"
                     }
                     loading = false
                     playing = chosen

@@ -295,7 +295,7 @@ struct SettingsView: View {
             SettingsInfoRow(
                 icon: "waveform.path.ecg",
                 title: "Stream check before play",
-                detail: "Auto-play tests the top direct links with a small video sample. Dead links are skipped, and a stream that fails or stalls switches to the next best link."
+                detail: "Auto-play tests the top direct links with a small video sample. Dead links are skipped, and a stream that fails or stalls switches to the next best link. The line speed is saved for 30 minutes, so later plays only check stream health."
             )
             SettingsInfoRow(
                 icon: "captions.bubble.fill",
