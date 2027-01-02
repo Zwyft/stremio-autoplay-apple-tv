@@ -1,9 +1,12 @@
 import SwiftUI
 import UIKit
+import Observation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
 enum QRCodeGenerator {
+    private static let context = CIContext(options: [.useSoftwareRenderer: false])
+
     /// Draws an offline QR code for a Stremio device-link URL.
     static func image(from text: String, targetSize: CGFloat = 500) -> UIImage? {
         guard !text.isEmpty else { return nil }
@@ -15,21 +18,21 @@ enum QRCodeGenerator {
         guard longest > 0 else { return nil }
         let scale = max(1, floor(targetSize / longest))
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let context = CIContext(options: nil)
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let cgImage = Self.context.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: cgImage)
     }
 }
 
 @MainActor
-final class QRLoginController: ObservableObject {
-    @Published private(set) var code: String?
-    @Published private(set) var link: String?
-    @Published private(set) var image: UIImage?
-    @Published private(set) var status = ""
-    @Published private(set) var error: String?
+@Observable
+final class QRLoginController {
+    private(set) var code: String?
+    private(set) var link: String?
+    private(set) var image: UIImage?
+    private(set) var status = ""
+    private(set) var error: String?
 
-    private var task: Task<Void, Never>?
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     func start(model: AppModel) {
         stop()
@@ -56,7 +59,11 @@ final class QRLoginController: ObservableObject {
                 if Task.isCancelled { return }
                 code = created.code
                 link = created.link
-                image = QRCodeGenerator.image(from: created.link)
+                let qrImage = await Task.detached(priority: .userInitiated) {
+                    QRCodeGenerator.image(from: created.link)
+                }.value
+                if Task.isCancelled { return }
+                image = qrImage
                 status = "Waiting for you to approve on your phone…"
                 let deadline = Date().addingTimeInterval(240)
                 var approvedKey: String?

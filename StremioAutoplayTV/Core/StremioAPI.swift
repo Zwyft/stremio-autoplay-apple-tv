@@ -23,7 +23,7 @@ struct StremioAPI {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         if let body = body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -82,7 +82,7 @@ struct StremioAPI {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw StremioError.message("The server did not answer.")
@@ -237,7 +237,7 @@ struct StremioAPI {
                 let addonName = addon.name
                 group.addTask {
                     do {
-                        let object = try await requestJSON(url)
+                        let object = try await requestJSON(url, timeout: 15)
                         let rawStreams = object["streams"] as? [Any] ?? []
                         return rawStreams.compactMap { raw in
                             guard let dict = raw as? [String: Any] else { return nil }
@@ -268,7 +268,7 @@ struct StremioAPI {
         for addon in subtitleAddons {
             guard let url = addon.requestURL(path: "subtitles/\(encoded(type))/\(encoded(id)).json") else { continue }
             do {
-                let object = try await requestJSON(url)
+                let object = try await requestJSON(url, timeout: 15)
                 let rawSubtitles = object["subtitles"] as? [Any] ?? []
                 for raw in rawSubtitles {
                     guard let dict = raw as? [String: Any], let subtitleURL = safeURL(dict.optString("url")) else { continue }
@@ -290,7 +290,7 @@ struct StremioAPI {
 
     static func fetchSubtitleText(url: URL) async throws -> String {
         var request = URLRequest(url: url, timeoutInterval: 25)
-        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw StremioError.message("Subtitle download failed (\(http.statusCode)).")

@@ -1,31 +1,33 @@
-import SwiftUI
+import Foundation
+import Observation
 
 @MainActor
-final class AppModel: ObservableObject {
-    @Published var authKey: String?
-    @Published var user: StremioUser?
-    @Published var addons: [Addon] = Addon.defaults
-    @Published var library: [LibraryItem] = []
-    @Published var homeRows: [HomeRow] = []
+@Observable
+final class AppModel {
+    var authKey: String?
+    var user: StremioUser?
+    var addons: [Addon] = Addon.defaults
+    var library: [LibraryItem] = []
+    var homeRows: [HomeRow] = []
 
-    @Published var liveChannels: [LiveChannel] = []
-    @Published var sportsChannels: [LiveChannel] = []
-    @Published var tvGuide: TVGuide = .empty
-    @Published var sportsGuide: TVGuide = .empty
-    @Published var liveCountry: String = "us"
-    @Published var guideLoading = false
-    @Published var sportsGuideLoading = false
+    var liveChannels: [LiveChannel] = []
+    var sportsChannels: [LiveChannel] = []
+    var tvGuide: TVGuide = .empty
+    var sportsGuide: TVGuide = .empty
+    var liveCountry: String = "us"
+    var guideLoading = false
+    var sportsGuideLoading = false
 
-    @Published var isBootstrapping = true
-    @Published var isAuthenticating = false
-    @Published var isLoadingHome = false
-    @Published var isLoadingLibrary = false
-    @Published var isLoadingLive = false
-    @Published var isLoadingSports = false
-    @Published var guestMode = false
-    @Published var errorMessage: String?
-    @Published var homeMessage: String?
-    @Published var autoPlayBestStream = true
+    var isBootstrapping = true
+    var isAuthenticating = false
+    var isLoadingHome = false
+    var isLoadingLibrary = false
+    var isLoadingLive = false
+    var isLoadingSports = false
+    var guestMode = false
+    var errorMessage: String?
+    var homeMessage: String?
+    var autoPlayBestStream = true
 
     private var didStart = false
     private var liveEPGURLs: [URL] = []
@@ -57,14 +59,22 @@ final class AppModel: ObservableObject {
         isBootstrapping = true
 
         if let key = authKey {
+            // Check the account and fetch addons at the same time so the app opens sooner.
+            async let userTask = StremioAPI.getUser(authKey: key)
+            async let addonsTask = fetchAddons(authKey: key)
             do {
-                let loadedUser = try await StremioAPI.getUser(authKey: key)
+                let loadedUser = try await userTask
+                let loadedAddons = await addonsTask
+                guard authKey == key else {
+                    isBootstrapping = false
+                    return
+                }
                 user = loadedUser
+                addons = loadedAddons
                 persistUser(loadedUser)
-                await loadAddons()
                 isBootstrapping = false
                 Task { [weak self] in await self?.loadLibrary() }
-                await loadHome()
+                Task { [weak self] in await self?.loadHome() }
             } catch {
                 clearAccount()
                 guestMode = false
@@ -127,10 +137,10 @@ final class AppModel: ObservableObject {
         defaults.set(false, forKey: "guestMode")
         persistUser(loadedUser)
         isBootstrapping = true
-        await loadAddons()
+        addons = await fetchAddons(authKey: key)
         isBootstrapping = false
         Task { [weak self] in await self?.loadLibrary() }
-        await loadHome()
+        Task { [weak self] in await self?.loadHome() }
     }
 
     private func persistUser(_ loadedUser: StremioUser) {
@@ -180,18 +190,19 @@ final class AppModel: ObservableObject {
             addons = Addon.defaults
             return
         }
+        addons = await fetchAddons(authKey: key)
+    }
+
+    private func fetchAddons(authKey key: String) async -> [Addon] {
         do {
             var loaded = try await StremioAPI.getAddons(authKey: key)
-            if loaded.isEmpty {
-                addons = Addon.defaults
-                return
-            }
+            if loaded.isEmpty { return Addon.defaults }
             if !loaded.contains(where: { $0.supports(resource: "subtitles", type: "movie") }) {
                 loaded.append(Addon.openSubtitles)
             }
-            addons = loaded
+            return loaded
         } catch {
-            addons = Addon.defaults
+            return Addon.defaults
         }
     }
 
@@ -201,36 +212,38 @@ final class AppModel: ObservableObject {
         if isLoadingHome { return }
         isLoadingHome = true
         homeMessage = nil
-        homeRows = []
         defer { isLoadingHome = false }
 
+        let previousRows = homeRows
         var failures = 0
+        var slots: [Int: HomeRow] = [:]
+        var slotCount = 2
 
-        // Load the two Cinemeta rows in parallel and append each one as it arrives.
-        await withTaskGroup(of: (HomeRow?, Bool).self) { group in
+        // Load the two Cinemeta rows in parallel. Keep the row order fixed while
+        // each row appears as soon as it arrives.
+        await withTaskGroup(of: (Int, HomeRow?, Bool).self) { group in
             group.addTask {
                 do {
                     let movies = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "movie", catalogId: "top", timeout: 20)
                     let limited = Array(movies.prefix(30))
-                    guard !limited.isEmpty else { return (nil, false) }
-                    return (HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: limited), false)
+                    return (0, limited.isEmpty ? nil : HomeRow(id: "cinemeta-movies", title: "Popular Movies", items: limited), false)
                 } catch {
-                    return (nil, true)
+                    return (0, nil, true)
                 }
             }
             group.addTask {
                 do {
                     let series = try await StremioAPI.fetchCatalog(addon: Addon.cinemeta, type: "series", catalogId: "top", timeout: 20)
                     let limited = Array(series.prefix(30))
-                    guard !limited.isEmpty else { return (nil, false) }
-                    return (HomeRow(id: "cinemeta-series", title: "Popular Series", items: limited), false)
+                    return (1, limited.isEmpty ? nil : HomeRow(id: "cinemeta-series", title: "Popular Series", items: limited), false)
                 } catch {
-                    return (nil, true)
+                    return (1, nil, true)
                 }
             }
-            for await (row, failed) in group {
+            for await (index, row, failed) in group {
                 if let row = row {
-                    homeRows.append(row)
+                    slots[index] = row
+                    homeRows = (0..<slotCount).compactMap { slots[$0] }
                 }
                 if failed {
                     failures += 1
@@ -249,22 +262,26 @@ final class AppModel: ObservableObject {
                 if candidates.count >= 8 { break }
             }
             if !candidates.isEmpty {
+                let baseIndex = slotCount
+                slotCount += candidates.count
                 var extraRows = 0
-                await withTaskGroup(of: HomeRow?.self) { group in
-                    for candidate in candidates {
+                await withTaskGroup(of: (Int, HomeRow?).self) { group in
+                    for (offset, candidate) in candidates.enumerated() {
                         let addon = candidate.addon
                         let catalog = candidate.catalog
+                        let index = baseIndex + offset
                         group.addTask {
                             guard let items = try? await StremioAPI.fetchCatalog(addon: addon, type: catalog.type, catalogId: catalog.id, timeout: 15), !items.isEmpty else {
-                                return nil
+                                return (index, nil)
                             }
                             let limited = Array(items.prefix(30))
-                            return HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: limited)
+                            return (index, HomeRow(id: "\(addon.id)-\(catalog.type)-\(catalog.id)", title: "\(addon.name) · \(catalog.name)", items: limited))
                         }
                     }
-                    for await row in group {
+                    for await (index, row) in group {
                         guard let row = row, extraRows < 4 else { continue }
-                        homeRows.append(row)
+                        slots[index] = row
+                        homeRows = (0..<slotCount).compactMap { slots[$0] }
                         extraRows += 1
                         if extraRows >= 4 { group.cancelAll() }
                     }
@@ -272,7 +289,10 @@ final class AppModel: ObservableObject {
             }
         }
 
-        if homeRows.isEmpty {
+        if slots.isEmpty {
+            if !previousRows.isEmpty {
+                homeRows = previousRows
+            }
             if failures > 0 {
                 homeMessage = "Could not load the catalogs. Check the internet connection and try again."
             } else {

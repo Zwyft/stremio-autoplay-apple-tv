@@ -9,7 +9,7 @@ struct GuideView: View {
     let onClose: () -> Void
 
     @State private var now = Date()
-    @FocusState private var closeFocused: Bool
+    @Namespace private var guideScope
 
     private let channelColumnWidth: CGFloat = 260
     private let pointsPerMinute: CGFloat = 4.0
@@ -33,7 +33,7 @@ struct GuideView: View {
                             .foregroundStyle(.white.opacity(0.62))
                     }
                     Spacer()
-                    FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10, focusBinding: $closeFocused) {
+                    FocusPillButton(kind: .glass, horizontalPadding: 18, verticalPadding: 10, defaultFocusNamespace: guideScope) {
                         Label("Close", systemImage: "xmark")
                             .font(.system(size: 17, weight: .semibold))
                     } action: {
@@ -83,13 +83,9 @@ struct GuideView: View {
             .padding(.horizontal, 40)
             .padding(.top, 30)
         }
+        .focusScope(guideScope)
         .onExitCommand {
             onClose()
-        }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                closeFocused = true
-            }
         }
     }
 

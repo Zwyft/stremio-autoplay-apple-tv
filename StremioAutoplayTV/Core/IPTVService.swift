@@ -42,7 +42,7 @@ enum IPTVService {
 
     static func fetchPlaylist(url: URL) async throws -> M3UPlaylist {
         var request = URLRequest(url: url, timeoutInterval: 30)
-        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw StremioError.message("The channel list answered with error \(http.statusCode).")
@@ -164,7 +164,7 @@ enum IPTVService {
 
     private static func download(_ url: URL) async -> Data? {
         var request = URLRequest(url: url, timeoutInterval: 75)
-        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
@@ -237,8 +237,10 @@ enum IPTVService {
         return finalStatus == COMPRESSION_STATUS_END ? output : nil
     }
 
+    private static let attributeRegex = try? NSRegularExpression(pattern: "([A-Za-z0-9_-]+)=\"([^\"]*)\"", options: [])
+
     private static func attributes(in line: String) -> [String: String] {
-        guard let regex = try? NSRegularExpression(pattern: "([A-Za-z0-9_-]+)=\"([^\"]*)\"", options: []) else { return [:] }
+        guard let regex = attributeRegex else { return [:] }
         let ns = line as NSString
         var result: [String: String] = [:]
         for match in regex.matches(in: line, range: NSRange(location: 0, length: ns.length)) where match.numberOfRanges >= 3 {

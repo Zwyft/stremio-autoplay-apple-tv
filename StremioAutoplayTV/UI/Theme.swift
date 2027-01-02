@@ -27,11 +27,19 @@ final class RemoteImageCache {
     private let cache = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     private let lock = NSLock()
+    private let session: URLSession
 
     private init() {
-        cache.countLimit = 240
+        cache.countLimit = 320
         cache.totalCostLimit = 80 * 1024 * 1024
-        URLCache.shared = URLCache(memoryCapacity: 24 * 1024 * 1024, diskCapacity: 160 * 1024 * 1024, diskPath: "stremio-autoplay-images")
+        let urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 220 * 1024 * 1024, diskPath: "stremio-autoplay-images")
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = urlCache
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.httpMaximumConnectionsPerHost = 6
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 40
+        session = URLSession(configuration: configuration)
     }
 
     func cached(for key: String) -> UIImage? {
@@ -41,13 +49,14 @@ final class RemoteImageCache {
     func image(url: URL, maxPixel: Int) async -> UIImage? {
         let key = "\(url.absoluteString)#\(maxPixel)"
         if let hit = cache.object(forKey: key as NSString) { return hit }
+        let session = self.session
 
         let task: Task<UIImage?, Never> = sync {
             if let existing = inFlight[key] {
                 return existing
             }
             let created = Task.detached(priority: .userInitiated) {
-                return await RemoteImageCache.fetch(url: url, maxPixel: maxPixel)
+                return await RemoteImageCache.fetch(url: url, maxPixel: maxPixel, session: session)
             }
             inFlight[key] = created
             return created
@@ -70,10 +79,10 @@ final class RemoteImageCache {
         return body()
     }
 
-    private static func fetch(url: URL, maxPixel: Int) async -> UIImage? {
+    private static func fetch(url: URL, maxPixel: Int, session: URLSession) async -> UIImage? {
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
-        request.setValue("StremioAutoplayTV/0.2 (tvOS)", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request) else { return nil }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
         guard !data.isEmpty else { return nil }
         return downsample(data: data, maxPixel: maxPixel)
@@ -125,7 +134,7 @@ struct RemoteImage: View {
                 placeholder
             }
         }
-        .animation(.easeOut(duration: 0.14), value: image != nil)
+        .animation(.easeOut(duration: 0.12), value: image != nil)
         .task(id: "\(url?.absoluteString ?? "")#\(maxPixel)") {
             guard let url = url else { return }
             let key = "\(url.absoluteString)#\(maxPixel)"
@@ -261,7 +270,7 @@ struct FocusableCard<Content: View>: View {
                 content()
                     .contentShape(Rectangle())
                     .scaleEffect(focused ? focusedScale : 1.0)
-                    .shadow(color: .black.opacity(0.34), radius: 10, x: 0, y: 8)
+                    .shadow(color: .black.opacity(focused ? 0.40 : 0), radius: focused ? 14 : 0, x: 0, y: focused ? 8 : 0)
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius + 2)
                             .stroke(Color.white.opacity(focused ? 0.92 : 0.0), lineWidth: 3)
@@ -369,10 +378,17 @@ struct FocusPillButton<Label: View>: View {
 // MARK: - Top bar
 
 struct TopBar: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     var onSearch: () -> Void = {}
     var onSettings: () -> Void = {}
+
+    private static let clockStart: Date = {
+        let calendar = Calendar.current
+        let now = Date()
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        return calendar.date(from: parts) ?? now
+    }()
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -416,7 +432,7 @@ struct TopBar: View {
                 Spacer(minLength: 10)
 
                 HStack(spacing: 12) {
-                    TimelineView(.periodic(from: Date(), by: 30)) { context in
+                    TimelineView(.periodic(from: Self.clockStart, by: 60)) { context in
                         Text(AppFormat.time.string(from: context.date))
                             .font(.system(size: 36, weight: .semibold))
                             .monospacedDigit()

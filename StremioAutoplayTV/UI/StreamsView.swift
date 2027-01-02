@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct StreamsView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let request: PlayRequest
     let autoplay: Bool
@@ -14,7 +14,6 @@ struct StreamsView: View {
     @State private var playing: RankedStream?
     @State private var selectedAddon: String?
     @State private var didAutoPlay = false
-    @State private var didAutoFocusBest = false
     @State private var didLoad = false
     @Namespace private var listScope
 
@@ -291,9 +290,7 @@ struct StreamsView: View {
             }
 
             if let best = best, !loading, selectedAddon == nil {
-                BestFitCard(best: best, focusNamespace: listScope, autoFocus: !didAutoFocusBest, onAutoFocus: {
-                    didAutoFocusBest = true
-                }) {
+                BestFitCard(best: best, focusNamespace: listScope) {
                     play(best)
                 }
                 .padding(.top, 4)
@@ -377,10 +374,7 @@ struct StreamFilterChip: View {
 struct BestFitCard: View {
     let best: RankedStream
     let focusNamespace: Namespace.ID
-    let autoFocus: Bool
-    let onAutoFocus: () -> Void
     let action: () -> Void
-    @FocusState private var bestFocused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -434,15 +428,7 @@ struct BestFitCard: View {
             }
         }
         .buttonStyle(.selfFocus)
-        .focused($bestFocused)
         .prefersDefaultFocus(true, in: focusNamespace)
-        .onAppear {
-            guard autoFocus else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                bestFocused = true
-                onAutoFocus()
-            }
-        }
     }
 }
 

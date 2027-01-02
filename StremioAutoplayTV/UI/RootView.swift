@@ -10,7 +10,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 }
 
 struct RootView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         ZStack {
@@ -136,8 +136,9 @@ enum StreamSmokeData {
 #endif
 
 struct MainTabsView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var tab: AppTab = .home
+    @State private var loadedTabs: Set<AppTab> = [.home]
     @State private var showSearch = false
     @State private var showSettings = false
 
@@ -145,20 +146,38 @@ struct MainTabsView: View {
         ZStack(alignment: .top) {
             Color.appBackground.ignoresSafeArea()
 
-            Group {
-                switch tab {
-                case .discover:
+            // Keep each tab alive after its first visit so switching is instant and
+            // scroll and focus positions stay where the user left them.
+            ZStack {
+                if loadedTabs.contains(.discover) {
                     DiscoverView()
-                case .home:
+                        .opacity(tab == .discover ? 1 : 0)
+                        .disabled(tab != .discover)
+                        .allowsHitTesting(tab == .discover)
+                        .accessibilityHidden(tab != .discover)
+                }
+                if loadedTabs.contains(.home) {
                     HomeView()
-                case .library:
+                        .opacity(tab == .home ? 1 : 0)
+                        .disabled(tab != .home)
+                        .allowsHitTesting(tab == .home)
+                        .accessibilityHidden(tab != .home)
+                }
+                if loadedTabs.contains(.library) {
                     LibraryView()
+                        .opacity(tab == .library ? 1 : 0)
+                        .disabled(tab != .library)
+                        .allowsHitTesting(tab == .library)
+                        .accessibilityHidden(tab != .library)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             TopBar(tab: $tab, onSearch: { showSearch = true }, onSettings: { showSettings = true })
                 .zIndex(10)
+        }
+        .onChange(of: tab) { _, newValue in
+            loadedTabs.insert(newValue)
         }
         .background(Color.appBackground.ignoresSafeArea())
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
@@ -187,12 +206,12 @@ private enum SignInMode: Hashable {
 }
 
 struct SignInView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var mode: SignInMode = .qr
     @State private var email = ""
     @State private var password = ""
     @State private var token = ""
-    @StateObject private var qr = QRLoginController()
+    @State private var qr = QRLoginController()
     @State private var qrRequest = 0
     @Namespace private var signInFocus
 

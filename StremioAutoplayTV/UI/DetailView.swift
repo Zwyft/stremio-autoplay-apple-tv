@@ -7,7 +7,7 @@ struct PlayRoute: Identifiable {
 }
 
 struct DetailView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let item: CatalogItem
     let autoPlay: Bool
@@ -220,19 +220,6 @@ struct DetailView: View {
             if autoPlay && !didAutoOpen {
                 didAutoOpen = true
                 openStreams(autoplay: true)
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    if display.type != "series" || selectedVideo != nil {
-                        playFocused = true
-                    }
-                }
-            }
-        }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                if display.type != "series" || selectedVideo != nil {
-                    playFocused = true
-                }
             }
         }
         .fullScreenCover(item: $playRoute) { route in

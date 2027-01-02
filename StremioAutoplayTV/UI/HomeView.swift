@@ -15,7 +15,7 @@ enum LiveRoute: String, Identifiable {
 }
 
 struct HomeView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var route: HomeRoute?
     @State private var liveRoute: LiveRoute?
     @State private var liveChannel: LiveChannel?
@@ -193,11 +193,6 @@ struct HeroView: View {
         .frame(height: 478)
         .clipped()
         .focusSection()
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                playFocused = true
-            }
-        }
     }
 }
 
@@ -527,7 +522,7 @@ struct CatalogGrid: View {
 }
 
 struct LibraryView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var route: HomeRoute?
 
     var body: some View {

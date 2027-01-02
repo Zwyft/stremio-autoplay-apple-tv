@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DiscoverView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var route: HomeRoute?
     @State private var liveRoute: LiveRoute?
 

@@ -102,7 +102,7 @@ struct SearchView: View {
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand { dismiss() }
         .task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 60_000_000)
             searchFocused = true
         }
         .fullScreenCover(item: $route) { route in

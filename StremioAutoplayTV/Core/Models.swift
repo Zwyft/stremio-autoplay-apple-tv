@@ -514,6 +514,12 @@ struct TVGuide: Equatable {
 
 // MARK: - Small formatting helpers
 
+enum AppInfo {
+    static let version: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    static let build: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+    static let userAgent: String = "StremioAutoplayTV/\(version) (tvOS)"
+}
+
 enum AppFormat {
     static let time: DateFormatter = {
         let formatter = DateFormatter()

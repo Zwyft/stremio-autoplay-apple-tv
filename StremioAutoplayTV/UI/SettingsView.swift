@@ -72,7 +72,7 @@ enum SettingsCategoryGroup: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var selected: SettingsCategory = .playback
@@ -105,13 +105,6 @@ struct SettingsView: View {
         }
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand { dismiss() }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                if focusedCategory == nil {
-                    focusedCategory = .playback
-                }
-            }
-        }
         .onChange(of: focusedCategory) { _, newValue in
             guard let newValue = newValue, newValue != selected else { return }
             withAnimation(.focus) {
@@ -511,13 +504,9 @@ struct SettingsView: View {
 
     // MARK: - Helpers
 
-    private var appVersion: String {
-        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
-    }
+    private var appVersion: String { AppInfo.version }
 
-    private var appBuild: String {
-        return Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-    }
+    private var appBuild: String { AppInfo.build }
 
     private func groupTitle(_ title: String) -> some View {
         Text(title.uppercased())

@@ -1,32 +1,34 @@
 import SwiftUI
 import UIKit
 import AVFAudio
+import Observation
 import VLCKit
 
 @MainActor
-final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate {
+@Observable
+final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     let player = VLCMediaPlayer()
 
-    @Published var subtitlesOn = false
-    @Published var subtitleLabel = "Subtitles: Off"
-    @Published var subtitleMessage: String?
-    @Published var currentCue: String?
-    @Published var errorMessage: String?
-    @Published var isPlaying = false
-    @Published var isBuffering = true
-    @Published var currentSeconds: Double = 0
-    @Published var durationSeconds: Double = 0
+    var subtitlesOn = false
+    var subtitleLabel = "Subtitles: Off"
+    var subtitleMessage: String?
+    var currentCue: String?
+    var errorMessage: String?
+    var isPlaying = false
+    var isBuffering = true
+    var currentSeconds: Double = 0
+    var durationSeconds: Double = 0
 
-    private var cues: [SubtitleCue] = []
-    private var didLoad = false
-    private var didStart = false
-    private var didReportPlayback = false
-    private var didDisableVLCSubtitles = false
-    private var isStopping = false
-    private var live = false
-    private var pendingStream: StreamSource?
-    private weak var drawable: UIView?
-    private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var cues: [SubtitleCue] = []
+    @ObservationIgnored private var didLoad = false
+    @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var didReportPlayback = false
+    @ObservationIgnored private var didDisableVLCSubtitles = false
+    @ObservationIgnored private var isStopping = false
+    @ObservationIgnored private var live = false
+    @ObservationIgnored private var pendingStream: StreamSource?
+    @ObservationIgnored private weak var drawable: UIView?
+    @ObservationIgnored private var watchdog: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -105,17 +107,29 @@ final class PlayerController: NSObject, ObservableObject, VLCMediaPlayerDelegate
     private func updateTime() {
         let milliseconds = Double(player.time.value?.doubleValue ?? 0)
         let seconds = max(0, milliseconds / 1000)
-        currentSeconds = seconds
-        let total = Double(player.media?.length.value?.doubleValue ?? 0) / 1000
-        if total > 0 { durationSeconds = total }
-        if player.isPlaying {
-            didReportPlayback = true
-            cancelWatchdog()
-            isPlaying = true
-            isBuffering = false
+        // VLC reports time many times each second. Update the progress bar at 4 Hz
+        // so the player view does not redraw on every VLC callback.
+        if abs(seconds - currentSeconds) >= 0.25 || (seconds == 0 && currentSeconds != 0) {
+            currentSeconds = seconds
         }
-        guard subtitlesOn else { return }
-        currentCue = SubtitleService.cue(at: seconds, in: cues)?.text
+        let total = Double(player.media?.length.value?.doubleValue ?? 0) / 1000
+        if total > 0 && abs(total - durationSeconds) >= 0.5 {
+            durationSeconds = total
+        }
+        if player.isPlaying {
+            if !didReportPlayback {
+                didReportPlayback = true
+                cancelWatchdog()
+            }
+            if !isPlaying { isPlaying = true }
+            if isBuffering { isBuffering = false }
+        }
+        guard subtitlesOn else {
+            if currentCue != nil { currentCue = nil }
+            return
+        }
+        let cue = SubtitleService.cue(at: seconds, in: cues)?.text
+        if cue != currentCue { currentCue = cue }
     }
 
     private func handleState() {
@@ -244,7 +258,7 @@ struct VLCVideoSurface: UIViewRepresentable {
 }
 
 struct PlayerView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     let stream: StreamSource
     let title: String
     let isLive: Bool
@@ -252,7 +266,7 @@ struct PlayerView: View {
     let onExit: () -> Void
     var onGuide: (() -> Void)? = nil
 
-    @StateObject private var controller = PlayerController()
+    @State private var controller = PlayerController()
     @State private var subtitleTracks: [SubtitleTrack] = []
     @State private var loadingSubtitles = false
 
