@@ -41,6 +41,15 @@ struct StreamsView: View {
         loading = true
         errorText = nil
         notice = nil
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-showStreams") {
+            let preview = StreamSmokeData.ranked
+            ranked = preview
+            best = preview.first(where: { $0.eligible && $0.playable })
+            loading = false
+            return
+        }
+        #endif
         let result = await model.rankedStreams(for: request)
         ranked = result
         best = result.first(where: { $0.eligible && $0.playable })

@@ -30,6 +30,10 @@ struct RootView: View {
                     SignInView()
                 } else if ProcessInfo.processInfo.arguments.contains("-showPlayer") {
                     PlayerSmokeHarness()
+                } else if ProcessInfo.processInfo.arguments.contains("-showDetail") {
+                    DetailSmokeHarness()
+                } else if ProcessInfo.processInfo.arguments.contains("-showStreams") {
+                    StreamsSmokeHarness()
                 } else {
                     MainTabsView()
                 }
@@ -61,6 +65,73 @@ struct PlayerSmokeHarness: View {
     var body: some View {
         PlayerView(stream: stream, title: "VLC Player Smoke Test", isLive: false, request: nil, onExit: {})
     }
+}
+
+struct DetailSmokeHarness: View {
+    private let item = CatalogItem(
+        id: "tt0111161",
+        type: "movie",
+        name: "The Shawshank Redemption",
+        poster: "https://images.metahub.space/poster/medium/tt0111161/img",
+        background: "https://images.metahub.space/background/medium/tt0111161/img",
+        logo: "https://images.metahub.space/logo/medium/tt0111161/img",
+        description: "Over the course of several years, two convicts form a friendship, seeking consolation and, eventually, redemption through basic compassion.",
+        releaseInfo: "1994",
+        imdbRating: "9.3",
+        runtime: "2h 22min",
+        cast: ["Tim Robbins", "Morgan Freeman", "Bob Gunton", "William Sadler"],
+        genres: ["Drama"],
+        videos: []
+    )
+
+    var body: some View {
+        DetailView(item: item, autoPlay: false)
+    }
+}
+
+struct StreamsSmokeHarness: View {
+    private let request = PlayRequest(
+        type: "movie",
+        metaId: "tt0111161",
+        videoId: "tt0111161",
+        title: "The Shawshank Redemption",
+        episodeLabel: nil,
+        runtimeMinutes: 142,
+        poster: "https://images.metahub.space/poster/medium/tt0111161/img",
+        background: "https://images.metahub.space/background/medium/tt0111161/img"
+    )
+
+    var body: some View {
+        StreamsView(request: request, autoplay: false)
+    }
+}
+
+enum StreamSmokeData {
+    static let ranked: [RankedStream] = {
+        func source(_ name: String, _ title: String, direct: Bool) -> StreamSource {
+            StreamSource(
+                addonName: "Smoke Test",
+                name: name,
+                title: title,
+                url: direct ? URL(string: "https://example.com/video.mkv") : nil,
+                infoHash: direct ? nil : "abc123",
+                fileIdx: nil,
+                filename: nil,
+                subtitles: []
+            )
+        }
+        func ranked(_ stream: StreamSource, eligible: Bool, playable: Bool, summary: String, facts: String, meta: String, warning: String? = nil) -> RankedStream {
+            RankedStream(stream: stream, score: eligible ? 400 : -9999, eligible: eligible, playable: playable, resolution: 1080, needMbps: 8, capMbps: 12, summary: summary, facts: facts, meta: meta, warning: warning)
+        }
+        return [
+            ranked(source("Torrentio PM\n1080p", "Jumanji.Open.World.2026.1080p.WEB.h264-ETHEL\nreadme/readme.mkv", direct: true), eligible: true, playable: true, summary: "1080p  ·  1.9 GB  ·  Direct", facts: "127  ·  1.91 GB", meta: "TorrentGalaxy  ·  Direct"),
+            ranked(source("Torrentio PM\n1080p", "Jumanji.Open.World.2026.1080p.WEB.h264-CAKES\nreadme/readme.mkv", direct: true), eligible: true, playable: true, summary: "1080p  ·  1.4 GB  ·  Direct", facts: "84  ·  1.38 GB", meta: "TorrentGalaxy  ·  Direct"),
+            ranked(source("Torrentio PM\n1080p", "Jumanji.Open.World.2026.1080p.HDR.H264", direct: true), eligible: false, playable: true, summary: "1080p  ·  HDR  ·  2.1 GB", facts: "61  ·  2.1 GB", meta: "RARBG  ·  Direct", warning: "HDR; this TV has no HDR"),
+            ranked(source("Torrentio PM\n1080p", "Jumanji.Open.World.2026.HC.1080p.CAM.x264-DKS", direct: false), eligible: false, playable: false, summary: "1080p  ·  6.17 GB", facts: "676  ·  6.17 GB", meta: "TorrentGalaxy", warning: "Torrent only; needs a debrid addon"),
+            ranked(source("AIOMetadata | ElfHosted\n1080p", "Jumanji.Open.World.2026.1080p.WEB-DL.DDP5.1.H.264", direct: true), eligible: true, playable: true, summary: "1080p  ·  H.264  ·  1.7 GB  ·  Direct", facts: "42  ·  1.7 GB", meta: "ElfHosted  ·  Direct"),
+            ranked(source("NoTorrent\n1080p", "Jumanji.Open.World.2026.1080p.WEBRip.x264", direct: false), eligible: false, playable: false, summary: "1080p  ·  1.2 GB", facts: "18  ·  1.2 GB", meta: "NoTorrent", warning: "Torrent only; needs a debrid addon")
+        ]
+    }()
 }
 #endif
 
