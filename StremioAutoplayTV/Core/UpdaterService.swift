@@ -177,53 +177,6 @@ enum UpdaterService {
         }
     }
 
-    /// Start a detached command without waiting for it. Used after a verified
-    /// update to reload the LaunchDaemon with the new plist and helper binary.
-    private static func spawnDetached(_ executable: String, _ arguments: [String]) {
-        let args = [executable] + arguments
-        let cArgs = args.map { strdup($0) }
-        var argv = cArgs + [nil]
-        let environment = [
-            "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin",
-            "HOME=/var/root",
-            "LC_ALL=C"
-        ]
-        let cEnvironment = environment.map { strdup($0) }
-        var envp = cEnvironment + [nil]
-        defer {
-            for pointer in cArgs { if let pointer = pointer { free(pointer) } }
-            for pointer in cEnvironment { if let pointer = pointer { free(pointer) } }
-        }
-        var pid: pid_t = 0
-        var attributes: posix_spawnattr_t? = nil
-        posix_spawnattr_init(&attributes)
-        // Start a new session so bootout of the LaunchDaemon does not stop the
-        // shell before it runs bootstrap with the new plist.
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID))
-        let spawnResult: Int32 = executable.withCString { cExecutable in
-            argv.withUnsafeMutableBufferPointer { argvBuffer in
-                envp.withUnsafeMutableBufferPointer { envBuffer in
-                    posix_spawn(&pid, cExecutable, nil, &attributes, argvBuffer.baseAddress, envBuffer.baseAddress)
-                }
-            }
-        }
-        posix_spawnattr_destroy(&attributes)
-        if spawnResult != 0 {
-            log("Could not start the background reload command (status \(spawnResult)).")
-        }
-    }
-
-    /// Reload the LaunchDaemon after this helper has verified the new version.
-    /// The postinst skips reload while the job is loaded, so dpkg is not stopped
-    /// by bootout in the middle of a self-update. The detached shell waits one
-    /// second, then bootout and bootstrap load the new plist and helper.
-    private static func scheduleDaemonReloadIfNeeded() {
-        guard geteuid() == 0 else { return }
-        guard CommandLine.arguments.first == helperPath else { return }
-        let command = "sleep 1; launchctl bootout system \(daemonPlistPath) >/dev/null 2>&1 || true; launchctl bootstrap system \(daemonPlistPath) >/dev/null 2>&1 || launchctl load -w \(daemonPlistPath) >/dev/null 2>&1 || true"
-        spawnDetached("/bin/sh", ["-c", command])
-    }
-
     private static func spawnAndWait(_ executable: String, _ arguments: [String]) -> Int32 {
         let args = [executable] + arguments
         let cArgs = args.map { strdup($0) }
@@ -305,8 +258,7 @@ enum UpdaterService {
                 log("Installed version is \(after), expected \(update.version).")
                 return 1
             }
-            log("Installed version \(update.version). Close and reopen the app to use it.")
-            scheduleDaemonReloadIfNeeded()
+            log("Installed version \(update.version). The next hourly check runs the new helper. Close and reopen the app to use it.")
             return 0
         } catch {
             log("Update failed: \(error.localizedDescription)")
