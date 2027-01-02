@@ -195,7 +195,7 @@ enum UpdaterService {
             for pointer in cEnvironment { if let pointer = pointer { free(pointer) } }
         }
         var pid: pid_t = 0
-        var attributes = posix_spawnattr_t()
+        var attributes: posix_spawnattr_t? = nil
         posix_spawnattr_init(&attributes)
         // Start a new session so bootout of the LaunchDaemon does not stop the
         // shell before it runs bootstrap with the new plist.
