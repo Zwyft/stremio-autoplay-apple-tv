@@ -81,6 +81,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selected: SettingsCategory
+    @State private var focusSelectionEnabled = false
     @State private var reloadingAddons = false
     private let initialCategory: SettingsCategory
 
@@ -118,8 +119,25 @@ struct SettingsView: View {
         }
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
         .onExitCommand { dismiss() }
+        .onAppear {
+            guard initialCategory != .playback else {
+                focusSelectionEnabled = true
+                return
+            }
+            DispatchQueue.main.async {
+                focusedCategory = initialCategory
+                selected = initialCategory
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                focusedCategory = initialCategory
+                selected = initialCategory
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                focusSelectionEnabled = true
+            }
+        }
         .onChange(of: focusedCategory) { _, newValue in
-            guard let newValue = newValue, newValue != selected else { return }
+            guard focusSelectionEnabled, let newValue = newValue, newValue != selected else { return }
             withAnimation(.focus) {
                 selected = newValue
             }
