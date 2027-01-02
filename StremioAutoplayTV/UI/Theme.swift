@@ -157,7 +157,7 @@ struct BrandLogoView: View {
     var fontSize: CGFloat = 62
     @State private var image: UIImage?
 
-    private var pixelSize: Int { max(200, Int(maxHeight * 2)) }
+    private var pixelSize: Int { max(420, Int(max(maxWidth, maxHeight * 2))) }
 
     var body: some View {
         Group {
@@ -170,9 +170,9 @@ struct BrandLogoView: View {
                 Text(title)
                     .font(.system(size: fontSize, weight: .heavy))
                     .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.55)
                     .foregroundStyle(.white)
-                    .frame(maxWidth: maxWidth, alignment: .leading)
+                    .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: .leading)
                     .shadow(color: .black.opacity(0.7), radius: 10, x: 0, y: 4)
             }
         }
@@ -396,7 +396,7 @@ struct TopBar: View {
                     TopIconButton(systemImage: "magnifyingglass", label: "Search", action: onSearch)
                 }
                 .padding(.horizontal, 18)
-                .frame(width: 232, height: 68)
+                .frame(width: 264, height: 68)
                 .background(Capsule().fill(Color.black.opacity(0.34)))
                 .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
 

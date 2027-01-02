@@ -167,27 +167,22 @@ struct HeroView: View {
                     Text(item.description)
                         .font(.system(size: 27, weight: .regular))
                         .foregroundStyle(.white.opacity(0.92))
-                        .lineLimit(2)
-                        .lineSpacing(6)
+                        .lineLimit(3)
+                        .lineSpacing(7)
                         .frame(maxWidth: 998, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 }
 
-                HStack(spacing: 18) {
-                    FocusPillButton(kind: .white, horizontalPadding: 30, verticalPadding: 13, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
+                HStack(spacing: 20) {
+                    FocusPillButton(kind: .white, horizontalPadding: 28, verticalPadding: 12, defaultFocusNamespace: focusScope, focusBinding: $playFocused) {
                         Label("Play", systemImage: "play.fill")
-                            .font(.system(size: 26, weight: .bold))
+                            .font(.system(size: 27, weight: .bold))
                     } action: {
                         onPlay()
                     }
 
-                    FocusPillButton(kind: .glass, horizontalPadding: 22, verticalPadding: 12) {
-                        Label("More info", systemImage: "info.circle")
-                            .font(.system(size: 22, weight: .semibold))
-                    } action: {
-                        onOpen()
-                    }
+                    HeroHintButton(action: onOpen)
                 }
                 .padding(.top, 16)
                 .focusSection()
@@ -203,6 +198,33 @@ struct HeroView: View {
                 playFocused = true
             }
         }
+    }
+}
+
+struct HeroHintButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            FocusReader { focused in
+                HStack(spacing: 10) {
+                    Text("OK")
+                        .font(.system(size: 17, weight: .bold))
+                        .frame(width: 32, height: 32)
+                        .background(Circle().stroke(Color.white.opacity(0.78), lineWidth: 2))
+                    Text("Hold for more")
+                        .font(.system(size: 22, weight: .semibold))
+                }
+                .foregroundStyle(.white.opacity(focused ? 1.0 : 0.74))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(focused ? Color.white.opacity(0.16) : Color.clear))
+                .overlay(Capsule().stroke(focused ? Color.appPurpleLight : Color.clear, lineWidth: 2.5))
+                .scaleEffect(focused ? 1.05 : 1.0)
+                .animation(.focus, value: focused)
+            }
+        }
+        .buttonStyle(.selfFocus)
     }
 }
 

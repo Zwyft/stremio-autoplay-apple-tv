@@ -339,20 +339,19 @@ struct StreamFilterChip: View {
                         .font(.system(size: 20, weight: .semibold))
                         .opacity(0.62)
                 }
-                .foregroundStyle(.white.opacity(selected || focused ? 1.0 : 0.82))
-                .padding(.horizontal, 26)
-                .padding(.vertical, 13)
+                .foregroundStyle(selected ? Color.appInk : Color.white.opacity(focused ? 1.0 : 0.82))
+                .padding(.horizontal, 22)
+                .padding(.vertical, 11)
                 .background(
                     Capsule().fill(
-                        focused ? Color.appPurple.opacity(0.86) :
-                            (selected ? Color.white.opacity(0.16) : Color.white.opacity(0.06))
+                        selected ? (focused ? Color.appGoldBright : Color.appGold) :
+                            (focused ? Color.appPurple.opacity(0.86) : Color.clear)
                     )
                 )
                 .overlay(
                     Capsule().stroke(
-                        focused ? Color.white.opacity(0.92) :
-                            (selected ? Color.white.opacity(0.32) : Color.white.opacity(0.08)),
-                        lineWidth: focused ? 2.5 : 1
+                        focused ? Color.white.opacity(0.92) : Color.clear,
+                        lineWidth: focused ? 2.5 : 0
                     )
                 )
                 .scaleEffect(focused ? 1.05 : 1.0)
