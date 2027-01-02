@@ -136,18 +136,29 @@ enum StreamSmokeData {
 #endif
 
 struct MainTabsView: View {
-    @Environment(AppModel.self) private var model
     @State private var tab: AppTab = .home
     @State private var loadedTabs: Set<AppTab> = [.home]
     @State private var showSearch = false
     @State private var showSettings = false
 
+    /// Load a tab before it becomes visible, so the first visit does not show a
+    /// blank frame while the view is created.
+    private var tabSelection: Binding<AppTab> {
+        Binding(
+            get: { tab },
+            set: { newValue in
+                loadedTabs.insert(newValue)
+                tab = newValue
+            }
+        )
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Color.appBackground.ignoresSafeArea()
 
-            // Keep each tab alive after its first visit so switching is instant and
-            // scroll and focus positions stay where the user left them.
+            // Keep each tab alive after its first visit so switching keeps the
+            // loaded content and scroll position.
             ZStack {
                 if loadedTabs.contains(.discover) {
                     DiscoverView()
@@ -173,11 +184,8 @@ struct MainTabsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            TopBar(tab: $tab, onSearch: { showSearch = true }, onSettings: { showSettings = true })
+            TopBar(tab: tabSelection, onSearch: { showSearch = true }, onSettings: { showSettings = true })
                 .zIndex(10)
-        }
-        .onChange(of: tab) { _, newValue in
-            loadedTabs.insert(newValue)
         }
         .background(Color.appBackground.ignoresSafeArea())
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])

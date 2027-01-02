@@ -17,7 +17,9 @@ struct DetailView: View {
     @State private var selectedVideo: MetaVideo?
     @State private var playRoute: PlayRoute?
     @State private var didAutoOpen = false
+    @State private var didRequestInitialFocus = false
     @FocusState private var playFocused: Bool
+    @FocusState private var chooseStreamFocused: Bool
     @Namespace private var focusScope
 
     init(item: CatalogItem, autoPlay: Bool) {
@@ -140,7 +142,8 @@ struct DetailView: View {
                             DetailActionButton(
                                 title: "Choose stream",
                                 systemImage: "list.bullet",
-                                primary: false
+                                primary: false,
+                                focusBinding: $chooseStreamFocused
                             ) {
                                 openStreams(autoplay: false)
                             }
@@ -221,6 +224,7 @@ struct DetailView: View {
                 didAutoOpen = true
                 openStreams(autoplay: true)
             }
+            requestInitialFocus()
         }
         .fullScreenCover(item: $playRoute) { route in
             StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream)
@@ -232,6 +236,21 @@ struct DetailView: View {
             return "Play \(video.code)"
         }
         return "Play"
+    }
+
+    /// Series details fill in after the network reply. Focus the enabled action
+    /// on the next run loop so it does not wait behind a timer.
+    private func requestInitialFocus() {
+        guard !didRequestInitialFocus else { return }
+        didRequestInitialFocus = true
+        let seriesNeedsEpisode = display.type == "series" && selectedVideo == nil
+        DispatchQueue.main.async {
+            if seriesNeedsEpisode {
+                chooseStreamFocused = true
+            } else {
+                playFocused = true
+            }
+        }
     }
 
     private func openStreams(autoplay: Bool) {
