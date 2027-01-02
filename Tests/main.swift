@@ -291,4 +291,16 @@ let movieItem = CatalogItem(
     videos: upNextEpisodes
 )
 check(movieItem.episodesAfter(upNextEpisodes[0]).isEmpty, "movie has no up next episode")
+
+// Fallback resume position tests
+check(PlaybackResume.nextStartSeconds(failedAt: 754.2, previousStart: 0) == 754.2, "fallback keeps the failed stream time")
+check(PlaybackResume.nextStartSeconds(failedAt: 0, previousStart: 754.2) == 754.2, "fallback keeps the last time if the next stream fails before it seeks")
+check(PlaybackResume.nextStartSeconds(failedAt: 800, previousStart: 754.2) == 800, "fallback moves to a later failure time")
+check(PlaybackResume.nextStartSeconds(failedAt: -5, previousStart: -10) == 0, "fallback ignores negative times")
+check(PlaybackResume.nextStartSeconds(failedAt: .nan, previousStart: 30) == 30, "fallback ignores a missing failure time")
+check(PlaybackResume.nextStartSeconds(failedAt: .infinity, previousStart: 0) == 0, "fallback ignores an infinite time")
+check(PlaybackResume.milliseconds(for: 754.2) == 754200, "resume time converts to milliseconds")
+check(PlaybackResume.milliseconds(for: 754.2006) == 754201, "resume time rounds to the nearest millisecond")
+check(PlaybackResume.milliseconds(for: -3) == 0, "negative resume time converts to zero")
+check(PlaybackResume.milliseconds(for: 9_000_000) == Int32.max, "very large resume time is clamped")
 print("picker tests passed")

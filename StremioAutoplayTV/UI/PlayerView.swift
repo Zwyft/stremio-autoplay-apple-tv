@@ -29,8 +29,10 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     @ObservationIgnored private var didReportFailure = false
     @ObservationIgnored private var isVLCBuffering = false
     @ObservationIgnored private var live = false
-    @ObservationIgnored var onFailure: ((String) -> Void)?
+    @ObservationIgnored var onFailure: ((String, Double) -> Void)?
     @ObservationIgnored private var pendingStream: StreamSource?
+    @ObservationIgnored private var pendingStartSeconds: Double = 0
+    @ObservationIgnored private var didApplyStartSeek = true
     @ObservationIgnored private weak var drawable: UIView?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var stallWatchdog: Task<Void, Never>?
@@ -46,18 +48,23 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         startIfReady()
     }
 
-    func load(stream: StreamSource, isLive: Bool) {
+    func load(stream: StreamSource, isLive: Bool, startSeconds: Double = 0) {
         guard !didLoad else { return }
         guard stream.isDirect, stream.url != nil else {
             errorMessage = "This stream has no direct video link."
             return
         }
+        let resume = isLive ? 0 : PlaybackResume.nextStartSeconds(failedAt: startSeconds, previousStart: 0)
         didLoad = true
         isStopping = false
         didReportFailure = false
         didReportPlayback = false
         live = isLive
         pendingStream = stream
+        pendingStartSeconds = resume
+        didApplyStartSeek = resume <= 0
+        currentSeconds = resume
+        durationSeconds = 0
         subtitleMessage = nil
         errorMessage = nil
         didEnd = false
@@ -124,6 +131,13 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
             : "This stream stopped sending video. Pick another stream or try a different link.")
     }
 
+    private func applyPendingStartSeekIfNeeded() {
+        guard !didApplyStartSeek, pendingStartSeconds > 0, player.isPlaying, player.isSeekable else { return }
+        didApplyStartSeek = true
+        player.time = VLCTime(int: PlaybackResume.milliseconds(for: pendingStartSeconds))
+        currentSeconds = pendingStartSeconds
+    }
+
     private func reportFailure(_ message: String) {
         guard !isStopping, !didReportFailure else { return }
         didReportFailure = true
@@ -132,7 +146,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         isBuffering = false
         isPlaying = false
         errorMessage = message
-        onFailure?(message)
+        onFailure?(message, currentSeconds)
     }
 
     func togglePlayPause() {
@@ -144,6 +158,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     }
 
     private func updateTime() {
+        applyPendingStartSeekIfNeeded()
         let milliseconds = Double(player.time.value?.doubleValue ?? 0)
         let seconds = max(0, milliseconds / 1000)
         // VLC reports time many times each second. Update the progress bar at 4 Hz
@@ -198,6 +213,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
                 player.currentVideoSubTitleIndex = -1
                 didDisableVLCSubtitles = true
             }
+            applyPendingStartSeekIfNeeded()
         case .paused:
             isVLCBuffering = false
             cancelStallWatchdog()
@@ -288,6 +304,8 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         player.drawable = nil
         player.media = nil
         pendingStream = nil
+        pendingStartSeconds = 0
+        didApplyStartSeek = true
         didLoad = false
         didStart = false
         didReportPlayback = false
@@ -373,10 +391,11 @@ struct PlayerView: View {
     let request: PlayRequest?
     let onExit: () -> Void
     var onGuide: (() -> Void)? = nil
-    var onFailure: ((String) -> Void)? = nil
+    var onFailure: ((String, Double) -> Void)? = nil
     var nextEpisodeLabel: String? = nil
     var onNextEpisode: (() -> Void)? = nil
     var nextEpisodeAutoStarts = true
+    var startSeconds: Double = 0
 
     @State private var controller = PlayerController()
     @State private var subtitleTracks: [SubtitleTrack] = []
@@ -524,7 +543,7 @@ struct PlayerView: View {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
             controller.onFailure = onFailure
-            controller.load(stream: stream, isLive: isLive)
+            controller.load(stream: stream, isLive: isLive, startSeconds: startSeconds)
         }
         .onDisappear {
             upNextTask?.cancel()

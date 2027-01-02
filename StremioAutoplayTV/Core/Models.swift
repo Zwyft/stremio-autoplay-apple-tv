@@ -299,6 +299,23 @@ extension CatalogItem {
     }
 }
 
+enum PlaybackResume {
+    /// Keep the highest valid position when a fallback stream fails before it reaches the last time.
+    static func nextStartSeconds(failedAt seconds: Double, previousStart: Double) -> Double {
+        let failed = seconds.isFinite ? max(0, seconds) : 0
+        let previous = previousStart.isFinite ? max(0, previousStart) : 0
+        return max(failed, previous)
+    }
+
+    /// Playback position in milliseconds for VLC.
+    static func milliseconds(for seconds: Double) -> Int32 {
+        let value = nextStartSeconds(failedAt: seconds, previousStart: 0)
+        let raw = (value * 1000).rounded()
+        if raw >= Double(Int32.max) { return Int32.max }
+        return Int32(raw)
+    }
+}
+
 struct LibraryItem: Identifiable, Equatable, Hashable {
     let id: String
     let name: String

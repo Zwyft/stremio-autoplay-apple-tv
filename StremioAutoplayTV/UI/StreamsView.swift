@@ -20,6 +20,7 @@ struct StreamsView: View {
     @State private var autoplayStatus: String?
     @State private var speedNote: String?
     @State private var fallbackQueue: [RankedStream] = []
+    @State private var fallbackStartSeconds: Double = 0
     @State private var attemptedCount = 0
     @Namespace private var listScope
 
@@ -41,12 +42,14 @@ struct StreamsView: View {
                     onExit: {
                         self.playing = nil
                         self.fallbackQueue = []
+                        self.fallbackStartSeconds = 0
                         if self.notice?.hasPrefix("Stream ") == true { self.notice = nil }
                     },
-                    onFailure: autoplay ? { _ in handlePlaybackFailure() } : nil,
+                    onFailure: autoplay ? { _, seconds in handlePlaybackFailure(failedAt: seconds) } : nil,
                     nextEpisodeLabel: nextEpisodeLabel,
                     onNextEpisode: upNext.isEmpty ? nil : { startNextEpisode() },
-                    nextEpisodeAutoStarts: model.autoPlayBestStream
+                    nextEpisodeAutoStarts: model.autoPlayBestStream,
+                    startSeconds: fallbackStartSeconds
                 )
                 .id(playing.id)
             } else {
@@ -67,6 +70,7 @@ struct StreamsView: View {
         autoplayStatus = nil
         speedNote = nil
         fallbackQueue = []
+        fallbackStartSeconds = 0
         attemptedCount = 0
         selectedAddon = nil
         didAutoPlay = false
@@ -124,8 +128,9 @@ struct StreamsView: View {
         loading = false
     }
 
-    private func handlePlaybackFailure() {
+    private func handlePlaybackFailure(failedAt seconds: Double) {
         guard autoplay, let current = playing else { return }
+        fallbackStartSeconds = PlaybackResume.nextStartSeconds(failedAt: seconds, previousStart: fallbackStartSeconds)
         if let next = fallbackQueue.first {
             fallbackQueue.removeFirst()
             attemptedCount += 1
@@ -450,6 +455,7 @@ struct StreamsView: View {
         }
         notice = nil
         fallbackQueue = []
+        fallbackStartSeconds = 0
         attemptedCount = 1
         playing = item
     }
