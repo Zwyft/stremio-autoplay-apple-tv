@@ -181,7 +181,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
             if !player.isPlaying { isBuffering = true }
         case .buffering:
             isVLCBuffering = true
-            if !player.isPlaying { isBuffering = true }
+            isBuffering = true
             if didReportPlayback {
                 armStallWatchdog()
             }
@@ -376,6 +376,7 @@ struct PlayerView: View {
     var onFailure: ((String) -> Void)? = nil
     var nextEpisodeLabel: String? = nil
     var onNextEpisode: (() -> Void)? = nil
+    var nextEpisodeAutoStarts = true
 
     @State private var controller = PlayerController()
     @State private var subtitleTracks: [SubtitleTrack] = []
@@ -384,7 +385,7 @@ struct PlayerView: View {
     @State private var upNextCountdown: Int?
     @State private var upNextTask: Task<Void, Never>?
 
-    private let upNextLeadSeconds: Double = 20
+    private let upNextLeadSeconds: Double = 10
     private let upNextCountdownSeconds = 10
 
     var body: some View {
@@ -541,8 +542,13 @@ struct PlayerView: View {
             controller.togglePlayPause()
         }
         .onChange(of: controller.didEnd) { _, ended in
-            // If the stream ends before the near-end card starts, go to the next episode now.
-            if ended { scheduleUpNext() }
+            guard ended else { return }
+            if upNextCountdown != nil {
+                finishUpNextNow()
+            } else {
+                // If the stream ends before the near-end card starts, go to the next episode now.
+                scheduleUpNext()
+            }
         }
     }
 
@@ -556,7 +562,7 @@ struct PlayerView: View {
                 .font(.system(size: 30, weight: .bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-            Text(seconds > 0 ? "Starts in \(seconds)" : "Starting…")
+            Text(upNextCountdownText(seconds))
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.84))
                 .monospacedDigit()
@@ -588,8 +594,8 @@ struct PlayerView: View {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if Task.isCancelled { return }
                 if controller.didEnd { break }
-                // Hold the countdown while paused.
-                if !controller.isPlaying { continue }
+                // Hold the countdown while paused or buffering.
+                if controller.isBuffering || !controller.isPlaying { continue }
                 upNextCountdown = remaining - 1
             }
             guard !Task.isCancelled else { return }
@@ -605,6 +611,23 @@ struct PlayerView: View {
         withAnimation(.easeOut(duration: 0.2)) {
             upNextCountdown = nil
         }
+    }
+
+    private func finishUpNextNow() {
+        guard nextEpisodeLabel != nil, onNextEpisode != nil, controller.errorMessage == nil else { return }
+        upNextTask?.cancel()
+        upNextTask = nil
+        withAnimation(.easeOut(duration: 0.2)) {
+            upNextCountdown = nil
+        }
+        onNextEpisode?()
+    }
+
+    private func upNextCountdownText(_ seconds: Int) -> String {
+        if seconds > 0 {
+            return nextEpisodeAutoStarts ? "Starts in \(seconds)" : "Next in \(seconds)"
+        }
+        return nextEpisodeAutoStarts ? "Starting…" : "Opening streams…"
     }
 
     private var subtitleButtonTitle: String {

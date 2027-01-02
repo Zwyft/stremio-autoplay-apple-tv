@@ -45,7 +45,8 @@ struct StreamsView: View {
                     },
                     onFailure: autoplay ? { _ in handlePlaybackFailure() } : nil,
                     nextEpisodeLabel: nextEpisodeLabel,
-                    onNextEpisode: upNext.isEmpty ? nil : { startNextEpisode() }
+                    onNextEpisode: upNext.isEmpty ? nil : { startNextEpisode() },
+                    nextEpisodeAutoStarts: model.autoPlayBestStream
                 )
                 .id(playing.id)
             } else {
@@ -58,16 +59,25 @@ struct StreamsView: View {
         }
     }
 
-    private func load() async {
-        guard !didLoad else { return }
-        didLoad = true
-        loading = true
+    private func clearEpisodeResults() {
+        ranked = []
+        best = nil
         errorText = nil
         notice = nil
         autoplayStatus = nil
         speedNote = nil
         fallbackQueue = []
         attemptedCount = 0
+        selectedAddon = nil
+        didAutoPlay = false
+        didAutoFocusBest = false
+    }
+
+    private func load() async {
+        guard !didLoad else { return }
+        didLoad = true
+        clearEpisodeResults()
+        loading = true
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-showStreams") {
             let preview = StreamSmokeData.ranked
@@ -149,17 +159,6 @@ struct StreamsView: View {
         // otherwise open the stream list for the next episode.
         autoplay = model.autoPlayBestStream
         playing = nil
-        ranked = []
-        best = nil
-        errorText = nil
-        notice = nil
-        autoplayStatus = nil
-        speedNote = nil
-        selectedAddon = nil
-        didAutoPlay = false
-        didAutoFocusBest = false
-        fallbackQueue = []
-        attemptedCount = 0
         didLoad = false
         loading = true
         Task { await load() }
