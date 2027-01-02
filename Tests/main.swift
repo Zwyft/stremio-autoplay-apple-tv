@@ -175,11 +175,76 @@ check(freshSpeed?.measuredAt == measuredAt, "saved line speed keeps its measurem
 check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(LineSpeedCache.maxAge - 1), defaults: cacheDefaults) != nil, "saved line speed is valid just before 30 minutes")
 check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(LineSpeedCache.maxAge), defaults: cacheDefaults) == nil, "saved line speed expires after 30 minutes")
 check(LineSpeedCache.load(now: measuredAt.addingTimeInterval(-5), defaults: cacheDefaults) == nil, "saved line speed with a future time is ignored")
-LineSpeedCache.clear(defaults: cacheDefaults)
+cacheDefaults.removePersistentDomain(forName: suiteName)
 check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "cleared line speed returns nil")
 LineSpeedCache.save(0, at: measuredAt, defaults: cacheDefaults)
 check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "zero line speed is not saved")
 LineSpeedCache.save(-4, at: measuredAt, defaults: cacheDefaults)
 check(LineSpeedCache.load(now: measuredAt, defaults: cacheDefaults) == nil, "negative line speed is not saved")
 cacheDefaults.removePersistentDomain(forName: suiteName)
+
+// AutoPlayEngine saved line speed path
+var healthCalls = 0
+var fullCalls = 0
+var savedSpeeds: [Double] = []
+let savedSpeedPlan = await AutoPlayEngine.preparePlan(
+    ranked: autoOrder,
+    cachedSpeed: SavedLineSpeed(mbps: 5.0, measuredAt: Date()),
+    saveSpeed: { savedSpeeds.append($0) },
+    healthProbe: { _ in
+        healthCalls += 1
+        return StreamProbeResult(kind: .ok(speedMbps: 42.0), bytesRead: 256 * 1024, httpStatus: 206)
+    },
+    fullProbe: { _ in
+        fullCalls += 1
+        return StreamProbeResult(kind: .ok(speedMbps: 50.0))
+    },
+    progress: { _ in }
+)
+check(savedSpeedPlan.chosen?.id == hdLight.id, "saved line speed picks the stream that fits it")
+check(healthCalls == 2 && fullCalls == 0, "fresh saved speed only runs health checks")
+check(savedSpeeds.isEmpty, "fresh saved speed does not overwrite the stored speed")
+check(savedSpeedPlan.usedSavedSpeed && savedSpeedPlan.measuredMbps == 5.0, "saved speed plan reports the saved speed")
+
+var measuredHealthCalls = 0
+var measuredFullCalls = 0
+var measuredSavedSpeeds: [Double] = []
+let fullProbePlan = await AutoPlayEngine.preparePlan(
+    ranked: autoOrder,
+    cachedSpeed: nil,
+    saveSpeed: { measuredSavedSpeeds.append($0) },
+    healthProbe: { _ in
+        measuredHealthCalls += 1
+        return StreamProbeResult(kind: .dead)
+    },
+    fullProbe: { _ in
+        measuredFullCalls += 1
+        return StreamProbeResult(kind: .ok(speedMbps: measuredFullCalls == 1 ? 5.0 : 6.0))
+    },
+    progress: { _ in }
+)
+check(fullProbePlan.chosen?.id == hdLight.id, "full probe picks the stream that fits measured speed")
+check(measuredFullCalls == 2 && measuredHealthCalls == 0, "no saved speed runs the full speed probe")
+check(measuredSavedSpeeds == [6.0], "fresh full measurement is saved")
+check(!fullProbePlan.usedSavedSpeed && fullProbePlan.measuredMbps == 6.0, "full probe reports the median speed")
+
+var deadHealthCalls = 0
+var deadFullCalls = 0
+let deadHealthPlan = await AutoPlayEngine.preparePlan(
+    ranked: autoOrder,
+    cachedSpeed: SavedLineSpeed(mbps: 5.0, measuredAt: Date()),
+    saveSpeed: { _ in },
+    healthProbe: { _ in
+        deadHealthCalls += 1
+        return StreamProbeResult(kind: .dead)
+    },
+    fullProbe: { _ in
+        deadFullCalls += 1
+        return StreamProbeResult(kind: .ok(speedMbps: 50.0))
+    },
+    progress: { _ in }
+)
+check(deadHealthPlan.chosen?.id == hdHeavy.id, "all dead health checks start the best playable stream")
+check(deadHealthPlan.fallbacks.map { $0.id } == [hdLight.id, sdLight.id], "all dead health checks keep the fallback queue")
+check(deadHealthCalls == 3 && deadFullCalls == 0, "saved speed path never runs the full probe")
 print("picker tests passed")

@@ -34,7 +34,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
 
     var panelSubtitle: String {
         switch self {
-        case .playback: return "Play checks the best streams for this Apple TV, tests the line speed and starts the best one that fits."
+        case .playback: return "Play checks the best streams for this Apple TV, uses a saved line speed when it is recent, and starts the best one that fits."
         case .liveTV: return "Free channels and TV guide from iptv-org. Sports uses English-speaking countries."
         case .addons: return "Addons give the app its catalogs, streams and subtitles."
         case .account: return "Your Stremio account syncs your library and addons. Signing in is optional."
@@ -286,7 +286,7 @@ struct SettingsView: View {
             SettingsToggleRow(
                 icon: "play.circle.fill",
                 title: "Play the best stream automatically",
-                detail: model.autoPlayBestStream ? "Play checks the best direct streams, measures the line speed and starts the first stream that fits." : "Play opens the stream list so you can pick a stream yourself.",
+                detail: model.autoPlayBestStream ? "Play checks the best direct streams and starts the first stream that fits. It measures line speed once, then reuses it for 30 minutes." : "Play opens the stream list so you can pick a stream yourself.",
                 isOn: model.autoPlayBestStream,
                 focusBinding: $panelEntry
             ) {

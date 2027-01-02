@@ -7,6 +7,40 @@ struct AutoPlayPlan {
     let usedSavedSpeed: Bool
 }
 
+/// A line speed measured by a full stream probe.
+struct SavedLineSpeed: Equatable {
+    let mbps: Double
+    let measuredAt: Date
+
+    func isFresh(now: Date = Date(), maxAge: TimeInterval = LineSpeedCache.maxAge) -> Bool {
+        let age = now.timeIntervalSince(measuredAt)
+        return age >= 0 && age < maxAge
+    }
+}
+
+/// Keeps the last measured line speed for a short time so Play can skip the
+/// full speed probe and only check stream health.
+enum LineSpeedCache {
+    static let speedKey = "lastLineSpeedMbps"
+    static let dateKey = "lastLineSpeedAt"
+    static let maxAge: TimeInterval = 30 * 60
+
+    static func save(_ mbps: Double, at date: Date = Date(), defaults: UserDefaults = .standard) {
+        guard mbps.isFinite, mbps > 0 else { return }
+        defaults.set(mbps, forKey: speedKey)
+        defaults.set(date.timeIntervalSince1970, forKey: dateKey)
+    }
+
+    static func load(now: Date = Date(), defaults: UserDefaults = .standard) -> SavedLineSpeed? {
+        guard defaults.object(forKey: speedKey) != nil, defaults.object(forKey: dateKey) != nil else { return nil }
+        let mbps = defaults.double(forKey: speedKey)
+        let stamp = defaults.double(forKey: dateKey)
+        guard mbps.isFinite, mbps > 0, stamp > 0 else { return nil }
+        let saved = SavedLineSpeed(mbps: mbps, measuredAt: Date(timeIntervalSince1970: stamp))
+        return saved.isFresh(now: now) ? saved : nil
+    }
+}
+
 /// Result of checking one direct stream with a short range request.
 final class StreamProbeDelegate: NSObject, URLSessionDataDelegate {
     /// Do not count a short burst as a high line speed. A 512 KB burst in
@@ -156,10 +190,14 @@ enum StreamProbe {
     static let sampleBytes = 2 * 1024 * 1024
     static let defaultTimeout: TimeInterval = 5.0
     static let defaultMinUsefulBytes = 256 * 1024
-    /// A health check only reads a small sample and never updates the line speed.
-    static let healthSampleBytes = 128 * 1024
-    static let healthMinUsefulBytes = 64 * 1024
+
+    /// A health check reads a smaller sample and does not update the line speed.
+    /// It needs 192 KB within 4 seconds and at least 0.75 Mbps, so a server that
+    /// only trickles bytes does not pass as healthy.
+    static let healthSampleBytes = 256 * 1024
+    static let healthMinUsefulBytes = 192 * 1024
     static let healthTimeout: TimeInterval = 4.0
+    static let healthMinMbps: Double = 0.75
 
     static func probe(
         url: URL,
@@ -199,15 +237,20 @@ enum StreamProbe {
         return result
     }
 
-    /// Check that a direct stream sends video data. The result does not change
-    /// the saved line speed.
+    /// Check that a direct stream sends video data at a usable rate. The result
+    /// does not change the saved line speed.
     static func healthCheck(url: URL) async -> StreamProbeResult {
-        await probe(
+        let result = await probe(
             url: url,
             timeout: healthTimeout,
             sampleBytes: healthSampleBytes,
             minUsefulBytes: healthMinUsefulBytes
         )
+        guard let speed = result.speedMbps else { return result }
+        guard speed >= healthMinMbps else {
+            return StreamProbeResult(kind: .dead, bytesRead: result.bytesRead, httpStatus: result.httpStatus)
+        }
+        return result
     }
 }
 
@@ -224,13 +267,19 @@ enum AutoPlayEngine {
     /// probes do not stop the scan. If every probe fails or the time budget ends,
     /// start the best playable stream and keep a fallback queue.
     @MainActor
-    static func preparePlan(ranked: [RankedStream], progress: @escaping (String) -> Void) async -> AutoPlayPlan {
+    static func preparePlan(
+        ranked: [RankedStream],
+        cachedSpeed: SavedLineSpeed? = LineSpeedCache.load(),
+        saveSpeed: @escaping (Double) -> Void = { LineSpeedCache.save($0) },
+        healthProbe: @escaping (URL) async -> StreamProbeResult = { await StreamProbe.healthCheck(url: $0) },
+        fullProbe: @escaping (URL) async -> StreamProbeResult = { await StreamProbe.probe(url: $0) },
+        progress: @escaping (String) -> Void
+    ) async -> AutoPlayPlan {
         let all = StreamPicker.playableOrder(from: ranked)
         guard !all.isEmpty else {
             return AutoPlayPlan(chosen: nil, fallbacks: [], measuredMbps: nil, usedSavedSpeed: false)
         }
         let candidates = Array(all.prefix(maxProbeCount))
-        let savedSpeed = LineSpeedCache.load()
         var probes: [UUID: StreamProbeResult] = [:]
         var speeds: [Double] = []
         let started = Date()
@@ -242,15 +291,15 @@ enum AutoPlayEngine {
             index += 1
             guard let url = candidate.stream.url else { continue }
 
-            if let savedSpeed = savedSpeed {
+            if let cachedSpeed = cachedSpeed {
                 progress(index == 1 ? "Checking stream health…" : "Checking backup streams…")
-                let health = await StreamProbe.healthCheck(url: url)
+                let health = await healthProbe(url)
                 if Task.isCancelled { break }
                 if health.speedMbps != nil {
                     // A healthy stream gets the saved line speed as its estimate,
                     // so selection and fallback order use the saved value.
                     probes[candidate.id] = StreamProbeResult(
-                        kind: .ok(speedMbps: savedSpeed.mbps),
+                        kind: .ok(speedMbps: cachedSpeed.mbps),
                         bytesRead: health.bytesRead,
                         httpStatus: health.httpStatus
                     )
@@ -259,7 +308,7 @@ enum AutoPlayEngine {
                 }
             } else {
                 progress(index == 1 ? "Checking stream health and line speed…" : "Checking backup streams…")
-                let result = await StreamProbe.probe(url: url)
+                let result = await fullProbe(url)
                 if Task.isCancelled { break }
                 probes[candidate.id] = result
                 if let speed = result.speedMbps { speeds.append(speed) }
@@ -270,9 +319,9 @@ enum AutoPlayEngine {
 
         let freshMeasured = median(speeds)
         if let freshMeasured = freshMeasured {
-            LineSpeedCache.save(freshMeasured)
+            saveSpeed(freshMeasured)
         }
-        let measured = savedSpeed?.mbps ?? freshMeasured
+        let measured = cachedSpeed?.mbps ?? freshMeasured
         var chosen = StreamPicker.fittingCandidate(in: candidates, probes: probes)
         if chosen == nil {
             chosen = StreamPicker.reachableFallback(in: candidates, probes: probes)
@@ -286,7 +335,7 @@ enum AutoPlayEngine {
             chosen: chosen,
             fallbacks: fallbacks,
             measuredMbps: measured,
-            usedSavedSpeed: savedSpeed != nil
+            usedSavedSpeed: cachedSpeed != nil
         )
     }
 
