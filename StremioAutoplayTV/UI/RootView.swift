@@ -105,6 +105,7 @@ struct SignInView: View {
     @State private var qrStatus = ""
     @State private var qrError: String?
     @State private var qrRequest = 0
+    @Namespace private var signInFocus
 
     var body: some View {
         ZStack {
@@ -152,9 +153,10 @@ struct SignInView: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 10) {
-                        ModeButton(title: "QR code", selected: mode == .qr) { mode = .qr }
-                        ModeButton(title: "Email and password", selected: mode == .email) { mode = .email }
-                        ModeButton(title: "API token", selected: mode == .token) { mode = .token }
+                        ModeButton(title: "QR code", selected: mode == .qr) { selectMode(.qr) }
+                            .prefersDefaultFocus(true, in: signInFocus)
+                        ModeButton(title: "Email and password", selected: mode == .email) { selectMode(.email) }
+                        ModeButton(title: "API token", selected: mode == .token) { selectMode(.token) }
                     }
                     .disabled(model.isAuthenticating)
                     .padding(.top, 4)
@@ -224,6 +226,7 @@ struct SignInView: View {
                         .padding(.top, 4)
                 }
                 .frame(maxWidth: 620, alignment: .leading)
+                .focusScope(signInFocus)
             }
             .padding(60)
         }
@@ -348,6 +351,12 @@ struct SignInView: View {
                 return
             }
         }
+    }
+
+    private func selectMode(_ newMode: SignInMode) {
+        guard mode != newMode else { return }
+        mode = newMode
+        model.errorMessage = nil
     }
 
     private var canSubmit: Bool {
