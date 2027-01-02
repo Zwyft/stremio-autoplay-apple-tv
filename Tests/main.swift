@@ -95,16 +95,16 @@ let deadProbes = [
     hdLight.id: StreamProbeResult(kind: .unsupported),
     sdLight.id: StreamProbeResult(kind: .dead)
 ]
+let mixedProbes = [
+    hdHeavy.id: StreamProbeResult(kind: .dead),
+    hdLight.id: StreamProbeResult(kind: .unsupported)
+]
 check(StreamPicker.fittingCandidate(in: autoOrder, probes: deadProbes) == nil, "dead probes do not pick a stream")
 check(StreamPicker.reachableFallback(in: autoOrder, probes: deadProbes)?.id == hdLight.id, "range-blocked server is used after measured streams")
 check(StreamPicker.reachableFallback(in: autoOrder, probes: mixedProbes)?.id == sdLight.id, "unprobed stream is tried before a range-blocked server")
 check(StreamPicker.reachableFallback(in: autoOrder, probes: [:])?.id == hdHeavy.id, "no probes falls back to the best stream")
 let deadFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: deadProbes, excluding: hdLight.id, limit: 3)
 check(deadFallback.map { $0.id } == [hdHeavy.id, sdLight.id], "fallback order keeps failed probe streams as a last resort")
-let mixedProbes = [
-    hdHeavy.id: StreamProbeResult(kind: .dead),
-    hdLight.id: StreamProbeResult(kind: .unsupported)
-]
 let mixedFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: mixedProbes, excluding: hdHeavy.id, limit: 1)
 check(mixedFallback.map { $0.id } == [sdLight.id], "fallback order respects the limit and picks unprobed before range-blocked")
 
