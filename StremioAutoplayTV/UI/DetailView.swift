@@ -214,13 +214,9 @@ struct DetailView: View {
             // it moves to Play after the episode list arrives if the user has
             // not moved.
             requestInitialFocus()
-            // Movie auto-play opens Streams now so a slow details reply does not
-            // hold up Play. The details still load behind Streams. Series wait for
-            // the details so the first episode is chosen before Streams opens.
-            if autoPlay && item.type != "series" && !didAutoOpen {
-                didAutoOpen = true
-                openStreams(autoplay: true)
-            }
+            // Series auto-play needs the details reply to choose the first
+            // episode before Streams opens, so the series episode step stays.
+            // Movie Play from Home opens Streams directly.
             let loaded = await model.loadDetails(for: item)
             details = loaded
             if selectedVideo == nil {

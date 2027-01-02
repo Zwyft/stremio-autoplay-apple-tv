@@ -17,6 +17,7 @@ enum LiveRoute: String, Identifiable {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var route: HomeRoute?
+    @State private var streamRoute: PlayRoute?
     @State private var liveRoute: LiveRoute?
     @State private var liveChannel: LiveChannel?
     @Namespace private var focusScope
@@ -26,7 +27,14 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let hero = model.homeRows.first?.items.first {
                     HeroView(item: hero, focusScope: focusScope) {
-                        route = HomeRoute(item: hero, autoPlay: true)
+                        if hero.type == "series" {
+                            // Series need the episode list before Streams can start.
+                            route = HomeRoute(item: hero, autoPlay: true)
+                        } else {
+                            // Movie Play opens Streams at once, without the title page
+                            // or the title details reply in the way.
+                            streamRoute = PlayRoute(request: model.makePlayRequest(for: hero), autoplay: true)
+                        }
                     } onOpen: {
                         route = HomeRoute(item: hero, autoPlay: false)
                     }
@@ -97,6 +105,9 @@ struct HomeView: View {
         }
         .fullScreenCover(item: $route) { route in
             DetailView(item: route.item, autoPlay: route.autoPlay)
+        }
+        .fullScreenCover(item: $streamRoute) { route in
+            StreamsView(request: route.request, autoplay: route.autoplay && model.autoPlayBestStream)
         }
         .fullScreenCover(item: $liveRoute) { route in
             LiveView(isSports: route.isSports)
