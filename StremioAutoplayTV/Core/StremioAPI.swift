@@ -10,8 +10,14 @@ enum StremioError: LocalizedError {
     }
 }
 
+struct DeviceLinkCode {
+    let code: String
+    let link: String
+}
+
 struct StremioAPI {
     static let apiBase = "https://api.strem.io"
+    static let linkBase = "https://link.stremio.com/api/v2"
 
     private static func requestJSON(_ url: URL, method: String = "GET", body: [String: Any]? = nil, timeout: TimeInterval = 30) async throws -> [String: Any] {
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -50,6 +56,48 @@ struct StremioAPI {
     }
 
     // MARK: Account
+
+    static func createDeviceLink() async throws -> DeviceLinkCode {
+        guard let url = URL(string: "\(linkBase)/create?type=Create") else {
+            throw StremioError.message("Bad sign-in address.")
+        }
+        let object = try await requestJSON(url, timeout: 20)
+        if let error = object["error"] as? [String: Any] {
+            let message = error["message"] as? String ?? "Stremio did not return a sign-in code."
+            throw StremioError.message(message)
+        }
+        guard let result = object["result"] as? [String: Any],
+              let code = result["code"] as? String, !code.isEmpty,
+              let link = result["link"] as? String, !link.isEmpty else {
+            throw StremioError.message("Stremio did not return a sign-in code. Try again.")
+        }
+        return DeviceLinkCode(code: code, link: link)
+    }
+
+    /// Returns the auth key once the phone approves the code, or nil while it waits.
+    static func readDeviceLinkAuthKey(code: String) async throws -> String? {
+        guard let url = URL(string: "\(linkBase)/read?type=Read&code=\(encoded(code))") else {
+            throw StremioError.message("Bad sign-in address.")
+        }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("StremioAutoplayTV/0.1 (tvOS)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw StremioError.message("The server did not answer.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw StremioError.message("Stremio sign-in answered with error \(http.statusCode).")
+        }
+        guard let raw = try? JSONSerialization.jsonObject(with: data, options: []),
+              let object = raw as? [String: Any] else { return nil }
+        guard let result = object["result"] as? [String: Any],
+              let authKey = result["authKey"] as? String, !authKey.isEmpty else {
+            return nil
+        }
+        return authKey
+    }
 
     static func login(email: String, password: String) async throws -> (authKey: String, user: StremioUser) {
         let object = try await post("/api/login", body: ["email": email, "password": password])

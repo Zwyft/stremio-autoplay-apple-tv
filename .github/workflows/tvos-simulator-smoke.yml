@@ -62,6 +62,11 @@ jobs:
           xcrun simctl launch "$UDID" app.stremioorigin.appletv -guestMode YES -showSettings YES || echo "settings launch failed"
           sleep 6
           xcrun simctl io "$UDID" screenshot artifacts/settings.png || true
+          xcrun simctl terminate "$UDID" app.stremioorigin.appletv || true
+          sleep 1
+          xcrun simctl launch "$UDID" app.stremioorigin.appletv -guestMode YES -showSignIn YES || echo "sign-in launch failed"
+          sleep 8
+          xcrun simctl io "$UDID" screenshot artifacts/signin.png || true
           echo '--- process check ---'
           xcrun simctl spawn "$UDID" launchctl list | grep -i stremio || echo "app not running"
           echo '--- recent app logs ---'

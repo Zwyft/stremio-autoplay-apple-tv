@@ -498,8 +498,8 @@ struct SettingsView: View {
             )
             SettingsInfoRow(
                 icon: "hand.raised.fill",
-                title: "No Ko-fi pop-ups. No QR codes.",
-                detail: "No donation card opens on Home and no support codes appear in the app."
+                title: "No Ko-fi pop-ups or donation codes.",
+                detail: "No donation card opens on Home and no support payment codes appear in the app."
             )
             SettingsInfoRow(
                 icon: "exclamationmark.triangle.fill",

@@ -103,12 +103,16 @@ final class AppModel: ObservableObject {
     }
 
     func signIn(token: String) async {
+        await signIn(authKey: token)
+    }
+
+    func signIn(authKey key: String) async {
         isAuthenticating = true
         errorMessage = nil
         defer { isAuthenticating = false }
         do {
-            let loadedUser = try await StremioAPI.getUser(authKey: token)
-            await acceptAccount(authKey: token, user: loadedUser)
+            let loadedUser = try await StremioAPI.getUser(authKey: key)
+            await acceptAccount(authKey: key, user: loadedUser)
         } catch {
             errorMessage = error.localizedDescription
         }
