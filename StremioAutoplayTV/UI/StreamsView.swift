@@ -138,10 +138,16 @@ struct StreamsView: View {
         var id: String { name }
     }
 
-    private struct StreamGroup: Identifiable {
-        let name: String
-        let items: [RankedStream]
-        var id: String { name }
+    private enum StreamListItem: Identifiable {
+        case header(String)
+        case stream(RankedStream)
+
+        var id: String {
+            switch self {
+            case .header(let name): return "header-\(name)"
+            case .stream(let item): return "stream-\(item.id.uuidString)"
+            }
+        }
     }
 
     private func groupName(for stream: StreamSource) -> String {
@@ -161,7 +167,7 @@ struct StreamsView: View {
         return order.map { AddonFilter(name: $0, count: counts[$0] ?? 0) }
     }
 
-    private var visibleGroups: [StreamGroup] {
+    private var visibleItems: [StreamListItem] {
         var order: [String] = []
         var buckets: [String: [RankedStream]] = [:]
         for item in ranked {
@@ -170,7 +176,14 @@ struct StreamsView: View {
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(item)
         }
-        return order.map { StreamGroup(name: $0, items: buckets[$0] ?? []) }
+        var items: [StreamListItem] = []
+        for name in order {
+            if selectedAddon == nil {
+                items.append(.header(name))
+            }
+            items.append(contentsOf: (buckets[name] ?? []).map(StreamListItem.stream))
+        }
+        return items
     }
 
     private var metaLine: String {
@@ -315,7 +328,7 @@ struct StreamsView: View {
 
     @ViewBuilder
     private var listContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: 12) {
             if loading {
                 HStack(spacing: 16) {
                     ProgressView()
@@ -373,22 +386,19 @@ struct StreamsView: View {
             }
 
             if !ranked.isEmpty && !loading {
-                ForEach(visibleGroups) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        if selectedAddon == nil {
-                            Text(group.name)
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.62))
-                                .padding(.top, 10)
-                                .padding(.leading, 4)
-                        }
-                        ForEach(group.items) { item in
-                            StreamRow(item: item) {
-                                play(item)
-                            }
+                ForEach(visibleItems) { entry in
+                    switch entry {
+                    case .header(let name):
+                        Text(name)
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .padding(.top, 10)
+                            .padding(.leading, 4)
+                    case .stream(let item):
+                        StreamRow(item: item) {
+                            play(item)
                         }
                     }
-                    .focusSection()
                 }
             }
         }

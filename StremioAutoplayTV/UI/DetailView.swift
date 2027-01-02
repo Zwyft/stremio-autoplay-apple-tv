@@ -210,6 +210,11 @@ struct DetailView: View {
         .focusScope(focusScope)
         .onExitCommand { dismiss() }
         .task {
+            // Movies can focus Play at once. Series wait for the episode list so
+            // focus goes to Play when it is enabled, or to Choose stream.
+            if item.type != "series" {
+                requestInitialFocus()
+            }
             let loaded = await model.loadDetails(for: item)
             details = loaded
             if selectedVideo == nil {

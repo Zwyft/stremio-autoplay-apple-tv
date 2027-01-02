@@ -307,6 +307,50 @@ struct VLCVideoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
+/// Shows the time bar in its own view so the 4 Hz time updates redraw only
+/// this strip, not the player controls around it.
+private struct PlayerProgressView: View {
+    let controller: PlayerController
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.24))
+                    Capsule().fill(Color.appPurpleLight)
+                        .frame(width: max(6, geo.size.width * progressFraction))
+                }
+            }
+            .frame(height: 6)
+            HStack {
+                Text(formatTime(controller.currentSeconds))
+                Spacer()
+                Text(controller.isPlaying ? "Playing" : "Paused")
+                Spacer()
+                Text(formatTime(controller.durationSeconds))
+            }
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.82))
+            .monospacedDigit()
+        }
+    }
+
+    private var progressFraction: Double {
+        guard controller.durationSeconds > 0 else { return 0 }
+        return max(0, min(1, controller.currentSeconds / controller.durationSeconds))
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds)
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
+        return String(format: "%d:%02d", m, s)
+    }
+}
+
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
     let stream: StreamSource
@@ -408,29 +452,10 @@ struct PlayerView: View {
                 }
 
                 if controller.errorMessage == nil && !isLive {
-                    VStack(spacing: 10) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.24))
-                                Capsule().fill(Color.appPurpleLight)
-                                    .frame(width: max(6, geo.size.width * progressFraction))
-                            }
-                        }
-                        .frame(height: 6)
-                        HStack {
-                            Text(formatTime(controller.currentSeconds))
-                            Spacer()
-                            Text(controller.isPlaying ? "Playing" : "Paused")
-                            Spacer()
-                            Text(formatTime(controller.durationSeconds))
-                        }
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.82))
-                        .monospacedDigit()
-                    }
-                    .padding(.horizontal, 52)
-                    .padding(.bottom, 26)
-                    .allowsHitTesting(false)
+                    PlayerProgressView(controller: controller)
+                        .padding(.horizontal, 52)
+                        .padding(.bottom, 26)
+                        .allowsHitTesting(false)
                 }
             }
 
@@ -478,21 +503,6 @@ struct PlayerView: View {
         .onPlayPauseCommand {
             controller.togglePlayPause()
         }
-    }
-
-    private var progressFraction: Double {
-        guard controller.durationSeconds > 0 else { return 0 }
-        return max(0, min(1, controller.currentSeconds / controller.durationSeconds))
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = Int(seconds)
-        let h = total / 3600
-        let m = (total % 3600) / 60
-        let s = total % 60
-        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
-        return String(format: "%d:%02d", m, s)
     }
 
     private var subtitleButtonTitle: String {
