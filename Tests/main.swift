@@ -13,6 +13,10 @@ func makeStream(_ name: String, _ title: String, url: String? = "https://example
     )
 }
 
+let magnet = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264 1.9 GB 👤 200", url: "magnet:?xt=urn:btih:abc123", infoHash: "abc123")
+check(magnet.isDirect == false, "magnet URL is not a direct stream")
+check(good.isDirect == true, "https URL is a direct stream")
+
 func check(_ condition: Bool, _ label: String) {
     if !condition {
         fputs("FAIL: \(label)\n", stderr)

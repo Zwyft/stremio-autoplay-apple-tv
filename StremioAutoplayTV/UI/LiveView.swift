@@ -168,11 +168,6 @@ struct LiveView: View {
                         .tracking(2.0)
                     Text("\(channels.count) channels")
                         .font(.system(size: 22, weight: .medium))
-                    if !isSports {
-                        Text("·")
-                        Text(IPTVService.countryName(model.liveCountry))
-                            .font(.system(size: 22, weight: .medium))
-                    }
                 }
                 .foregroundStyle(.white.opacity(0.72))
 
@@ -180,7 +175,7 @@ struct LiveView: View {
                     .font(.system(size: 88, weight: .heavy))
                     .foregroundStyle(.white)
 
-                Text(isSports ? "Sports channels from iptv-org in English-speaking countries." : "Free channels from iptv-org. Select a channel to watch. Open the TV Guide for what is on now and next.")
+                Text(isSports ? "All your sports channels, in one place." : "All your live add-ons, in one place.")
                     .font(.system(size: 24, weight: .regular))
                     .foregroundStyle(.white.opacity(0.65))
                     .frame(maxWidth: 1400, alignment: .leading)

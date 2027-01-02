@@ -397,7 +397,10 @@ struct StreamSource: Identifiable, Equatable {
     let filename: String?
     let subtitles: [SubtitleTrack]
 
-    var isDirect: Bool { url != nil }
+    var isDirect: Bool {
+        guard let scheme = url?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
     var combinedText: String {
         [name, title, filename ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
     }

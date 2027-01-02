@@ -225,12 +225,6 @@ enum StreamPicker {
         return regex.firstMatch(in: lower, range: NSRange(location: 0, length: ns.length)) != nil
     }
 
-    private static func hasOtherAudio(_ lower: String, _ tokens: Set<String>) -> Bool {
-        return tokens.contains("ddp") || tokens.contains("dd") || tokens.contains("ac3") || tokens.contains("aac") ||
-            tokens.contains("mp3") || tokens.contains("opus") || tokens.contains("flac") ||
-            lower.contains("dd+") || lower.contains("eac3") || lower.contains("e-ac3") || lower.contains("dolby digital")
-    }
-
     private static func tvCap(_ resolution: Int) -> Double {
         tv.bitrateCap(resolution: resolution)
     }
@@ -278,7 +272,6 @@ enum StreamPicker {
         let hasDirect = stream.isDirect
         let seeds = seeds(raw)
         // VLCKit decodes DTS and TrueHD, so those sound tracks do not block playback.
-        let mute = false
         let cap = hasDirect ? lineMbps : min(lineMbps, seeds.map { 2 + Double($0) * 0.8 } ?? 4)
 
         var resLabelForFacts = resLabel.isEmpty ? "SD" : resLabel
@@ -320,7 +313,7 @@ enum StreamPicker {
         let need = mb > 0 ? mb * 8 / (runtimeMinutes * 60) : defaultBitrate(resolution: resolution)
         let score = score(
             text: lower, tokens: tokens, resolution: resolution, hdr: hdrInfo,
-            audio: audio, mute: mute, mb: mb, need: need, seeds: seeds,
+            audio: audio, mb: mb, need: need, seeds: seeds,
             direct: hasDirect, langGiven: langGiven
         )
 
@@ -375,8 +368,7 @@ enum StreamPicker {
         if mb > 0 && need > tvCap {
             return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "Too heavy for this TV")
         }
-        let warning: String? = nil
-        return RankedStream(stream: stream, score: score, eligible: true, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: warning)
+        return RankedStream(stream: stream, score: score, eligible: true, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: nil)
     }
 
     private struct HdrInfo {
@@ -419,7 +411,7 @@ enum StreamPicker {
         return Bits(av1: av1, vp9: vp9, hevc: hevc, hevc10: hevc && ten, avc: avc, hi10: hi10, ten: ten)
     }
 
-    private static func score(text lower: String, tokens: Set<String>, resolution: Int, hdr: HdrInfo, audio: String, mute: Bool, mb: Double, need: Double, seeds: Int?, direct: Bool, langGiven: Bool) -> Double {
+    private static func score(text lower: String, tokens: Set<String>, resolution: Int, hdr: HdrInfo, audio: String, mb: Double, need: Double, seeds: Int?, direct: Bool, langGiven: Bool) -> Double {
         let rr = resolution == 0 ? 720 : resolution
         var score: Double
         switch rr {
@@ -441,9 +433,7 @@ enum StreamPicker {
         }
         let bits = bitsFor(text: lower, tokens: tokens)
         if bits.avc && tv.lowRAM { score += 6 } else if bits.hevc && !bits.ten { score += 2 }
-        if mute {
-            score -= 45
-        } else if audio.contains("TrueHD") || audio.contains("DTS") {
+        if audio.contains("TrueHD") || audio.contains("DTS") {
             score += 16
         } else if audio.contains("EAC3") {
             score += 14

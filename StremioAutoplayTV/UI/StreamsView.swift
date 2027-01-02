@@ -14,6 +14,7 @@ struct StreamsView: View {
     @State private var playing: RankedStream?
     @State private var selectedAddon: String?
     @State private var didAutoPlay = false
+    @State private var didAutoFocusBest = false
     @State private var didLoad = false
     @Namespace private var listScope
 
@@ -281,7 +282,9 @@ struct StreamsView: View {
             }
 
             if let best = best, !loading, selectedAddon == nil {
-                BestFitCard(best: best, focusNamespace: listScope) {
+                BestFitCard(best: best, focusNamespace: listScope, autoFocus: !didAutoFocusBest, onAutoFocus: {
+                    didAutoFocusBest = true
+                }) {
                     play(best)
                 }
                 .padding(.top, 4)
@@ -313,8 +316,8 @@ struct StreamsView: View {
     }
 
     private func play(_ item: RankedStream) {
-        guard item.stream.url != nil else {
-            notice = "This stream is a torrent with no direct video link. Add a debrid service to Torrentio, such as Real-Debrid, to get direct links."
+        guard item.stream.isDirect else {
+            notice = "This stream has no direct video link. Add a debrid service to Torrentio, such as Real-Debrid, to get direct links."
             return
         }
         notice = nil
@@ -365,6 +368,8 @@ struct StreamFilterChip: View {
 struct BestFitCard: View {
     let best: RankedStream
     let focusNamespace: Namespace.ID
+    let autoFocus: Bool
+    let onAutoFocus: () -> Void
     let action: () -> Void
     @FocusState private var bestFocused: Bool
 
@@ -375,9 +380,9 @@ struct BestFitCard: View {
                     HStack(spacing: 12) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 23, weight: .bold))
-                            .foregroundStyle(Color.appPurpleLight)
+                            .foregroundStyle(.white)
                         Text("Best fit for this TV")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.system(size: 29, weight: .bold))
                             .foregroundStyle(.white)
                     }
                     Text(best.summary)
@@ -423,8 +428,10 @@ struct BestFitCard: View {
         .focused($bestFocused)
         .prefersDefaultFocus(true, in: focusNamespace)
         .onAppear {
+            guard autoFocus else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 bestFocused = true
+                onAutoFocus()
             }
         }
     }
@@ -448,14 +455,7 @@ struct StreamRow: View {
                             .foregroundStyle(.white.opacity(0.96))
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        if item.eligible && item.playable && item.stream.url != nil {
-                            Text("Best fit")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundStyle(Color.appInk)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(Capsule().fill(Color.appGold))
-                        } else if item.stream.url == nil {
+                        if item.stream.url == nil {
                             Text("Torrent only")
                                 .font(.system(size: 18, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.76))
