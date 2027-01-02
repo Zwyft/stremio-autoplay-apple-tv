@@ -51,6 +51,9 @@ struct RankedStream: Identifiable {
     let warning: String?
 
     var id: UUID { stream.id }
+    var tvCapMbps: Double {
+        StreamPicker.tv.bitrateCap(resolution: resolution == 0 ? 720 : resolution)
+    }
     var tier: Int {
         switch resolution {
         case 1080: return 0
@@ -62,8 +65,41 @@ struct RankedStream: Identifiable {
     }
 }
 
+/// Result of a short range request to a direct stream URL.
+struct StreamProbeResult: Equatable {
+    enum Kind: Equatable {
+        /// The server sent video data and the download speed was measured.
+        case ok(speedMbps: Double)
+        /// The server answered but did not send a usable sample (for example Range is blocked).
+        case unsupported
+        /// The server could not be reached, returned an error, or sent an error page.
+        case dead
+    }
+
+    let kind: Kind
+    let bytesRead: Int
+    let httpStatus: Int?
+
+    init(kind: Kind, bytesRead: Int = 0, httpStatus: Int? = nil) {
+        self.kind = kind
+        self.bytesRead = bytesRead
+        self.httpStatus = httpStatus
+    }
+
+    var speedMbps: Double? {
+        if case .ok(let speed) = kind { return speed }
+        return nil
+    }
+
+    var isDead: Bool {
+        if case .dead = kind { return true }
+        return false
+    }
+}
+
 enum StreamPicker {
     static let tv = TVCaps.appleTVHD
+    static let speedHeadroom = 1.15
 
     // MARK: Text rules, ported from the Android app's best.c
 
@@ -247,7 +283,7 @@ enum StreamPicker {
     static func pickBest(streams: [StreamSource], runtimeMinutes: Double?, lineMbps: Double = 100) -> RankedStream? {
         let ranked = rank(streams: streams, runtimeMinutes: runtimeMinutes, lineMbps: lineMbps)
         let eligible = ranked.filter { $0.eligible && $0.playable }
-        let withinCap = eligible.filter { $0.needMbps * 1.15 <= $0.capMbps }
+        let withinCap = eligible.filter { fitsCap($0, lineMbps: lineMbps) }
         let pool = withinCap.isEmpty ? eligible : withinCap
         return pool.sorted { lhs, rhs in
             if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
@@ -257,6 +293,73 @@ enum StreamPicker {
             if lhs.score != rhs.score { return lhs.score > rhs.score }
             return lhs.needMbps < rhs.needMbps
         }.first
+    }
+
+    /// True when the stream bitrate plus headroom fits both the TV decoder limit
+    /// and the measured (or assumed) line speed.
+    static func fitsCap(_ candidate: RankedStream, lineMbps: Double, headroom: Double = speedHeadroom) -> Bool {
+        let cap = min(lineMbps, candidate.tvCapMbps)
+        return candidate.needMbps * headroom <= cap
+    }
+
+    /// Direct streams that can play on this TV, in the order autoplay should try them:
+    /// best resolution and score first, then lower bitrate as a tie breaker.
+    static func playableOrder(from ranked: [RankedStream]) -> [RankedStream] {
+        ranked
+            .filter { $0.eligible && $0.playable && $0.stream.isDirect && $0.stream.url != nil }
+            .sorted { lhs, rhs in
+                if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+                if lhs.score != rhs.score { return lhs.score > rhs.score }
+                return lhs.needMbps < rhs.needMbps
+            }
+    }
+
+    static func autoPlayOrder(streams: [StreamSource], runtimeMinutes: Double?, lineMbps: Double = 100) -> [RankedStream] {
+        playableOrder(from: rank(streams: streams, runtimeMinutes: runtimeMinutes, lineMbps: lineMbps))
+    }
+
+    /// Best probed stream that was reachable and whose bitrate fits the measured speed.
+    static func fittingCandidate(in candidates: [RankedStream], probes: [UUID: StreamProbeResult], headroom: Double = speedHeadroom) -> RankedStream? {
+        for candidate in candidates {
+            guard let speed = probes[candidate.id]?.speedMbps, speed > 0 else { continue }
+            guard candidate.needMbps * headroom <= speed else { continue }
+            guard candidate.needMbps * headroom <= candidate.tvCapMbps else { continue }
+            return candidate
+        }
+        return nil
+    }
+
+    /// When no stream fits the measured speed, pick a reachable stream with the
+    /// lowest bitrate first. It has the best chance to play without stutter.
+    static func reachableFallback(in candidates: [RankedStream], probes: [UUID: StreamProbeResult], headroom: Double = speedHeadroom) -> RankedStream? {
+        var bestMeasured: RankedStream?
+        for candidate in candidates {
+            guard probes[candidate.id]?.speedMbps != nil else { continue }
+            guard candidate.needMbps * headroom <= candidate.tvCapMbps else { continue }
+            if let current = bestMeasured {
+                if candidate.needMbps < current.needMbps { bestMeasured = candidate }
+            } else {
+                bestMeasured = candidate
+            }
+        }
+        if let bestMeasured = bestMeasured { return bestMeasured }
+        return candidates.first { probes[$0.id]?.kind == .unsupported }
+    }
+
+    /// Order for Player fallback attempts: measured reachable streams first (lowest
+    /// bitrate first), then servers that blocked the probe, then unprobed streams,
+    /// then streams that failed the probe.
+    static func fallbackOrder(from candidates: [RankedStream], probes: [UUID: StreamProbeResult], excluding chosenID: UUID?, limit: Int) -> [RankedStream] {
+        let rest = candidates.filter { $0.id != chosenID }
+        let measured = rest.filter { probes[$0.id]?.speedMbps != nil }.sorted { lhs, rhs in
+            if lhs.needMbps != rhs.needMbps { return lhs.needMbps < rhs.needMbps }
+            if lhs.tier != rhs.tier { return lhs.tier < rhs.tier }
+            return lhs.score > rhs.score
+        }
+        let unsupported = rest.filter { probes[$0.id]?.kind == .unsupported }
+        let unprobed = rest.filter { probes[$0.id] == nil }
+        let dead = rest.filter { probes[$0.id]?.isDead == true }
+        return Array((measured + unsupported + unprobed + dead).prefix(max(0, limit)))
     }
 
     private static func evaluate(stream: StreamSource, runtimeMinutes: Double, lineMbps: Double) -> RankedStream {
@@ -365,7 +468,7 @@ enum StreamPicker {
             return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "HDR; this TV has no HDR")
         }
         let tvCap = tvCap(resolution == 0 ? 720 : resolution)
-        if mb > 0 && need > tvCap {
+        if mb > 0 && need * speedHeadroom > tvCap {
             return RankedStream(stream: stream, score: -9999, eligible: false, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: "Too heavy for this TV")
         }
         return RankedStream(stream: stream, score: score, eligible: true, playable: true, resolution: resolution, needMbps: need, capMbps: cap, summary: summary, facts: facts, meta: meta, warning: nil)

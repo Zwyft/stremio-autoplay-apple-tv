@@ -14,6 +14,38 @@ PACKAGE_NAME = "Stremio Autoplay"
 ARCHITECTURE = "appletvos-arm64"
 MAINTAINER = "Zwyft"
 DESCRIPTION = "Stremio Autoplay for Apple TV HD"
+DAEMON_LABEL = "app.stremioorigin.appletv.updater"
+DAEMON_PLIST_PATH = f"./Library/LaunchDaemons/{DAEMON_LABEL}.plist"
+HELPER_TARGET_PATH = "./usr/libexec/stremio-autoplay-updater"
+
+
+def daemon_plist() -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>{DAEMON_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/libexec/stremio-autoplay-updater</string>
+    <string>--auto</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>ThrottleInterval</key>
+  <integer>60</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/stremio-autoplay-updater.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/stremio-autoplay-updater.err.log</string>
+</dict>
+</plist>
+"""
 
 
 def control_file(version: str) -> bytes:
@@ -32,19 +64,28 @@ def control_file(version: str) -> bytes:
     return text.encode("utf-8")
 
 
-POSTINST = b"""#!/bin/sh
+POSTINST = f"""#!/bin/sh
+mkdir -p /tmp
+chown root:wheel /usr/libexec/stremio-autoplay-updater >/dev/null 2>&1 || true
+chmod 755 /usr/libexec/stremio-autoplay-updater >/dev/null 2>&1 || true
+chown root:wheel /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+chmod 644 /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+launchctl bootout system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+launchctl bootstrap system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || launchctl load -w /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
 if command -v uicache >/dev/null 2>&1; then
   uicache -a >/dev/null 2>&1 || true
 fi
 exit 0
-"""
+""".encode("utf-8")
 
-POSTRM = b"""#!/bin/sh
+POSTRM = f"""#!/bin/sh
+launchctl bootout system /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
+launchctl unload -w /Library/LaunchDaemons/{DAEMON_LABEL}.plist >/dev/null 2>&1 || true
 if command -v uicache >/dev/null 2>&1; then
   uicache -a >/dev/null 2>&1 || true
 fi
 exit 0
-"""
+""".encode("utf-8")
 
 
 def gzip_bytes(data: bytes) -> bytes:
@@ -91,10 +132,16 @@ def clean_filter(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info
 
 
-def make_data_tar_gz(app_dir: str) -> bytes:
+def make_data_tar_gz(app_dir: str, helper_path: str | None = None) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
         tar.add(app_dir, arcname="./Applications/StremioAutoplay.app", recursive=True, filter=clean_filter)
+        if helper_path:
+            if not os.path.isfile(helper_path):
+                raise SystemExit(f"Updater helper not found: {helper_path}")
+            with open(helper_path, "rb") as f:
+                add_bytes(tar, HELPER_TARGET_PATH, f.read(), 0o755)
+            add_bytes(tar, DAEMON_PLIST_PATH, daemon_plist().encode("utf-8"), 0o644)
     return gzip_bytes(buf.getvalue())
 
 
@@ -116,9 +163,9 @@ def ar_member(name: str, data: bytes) -> bytes:
     return member
 
 
-def build_deb(app_dir: str, version: str, output_path: str) -> None:
+def build_deb(app_dir: str, version: str, output_path: str, helper_path: str | None = None) -> None:
     control_gz = make_control_tar_gz(version)
-    data_gz = make_data_tar_gz(app_dir)
+    data_gz = make_data_tar_gz(app_dir, helper_path=helper_path)
     deb = b"!<arch>\n"
     deb += ar_member("debian-binary", b"2.0\n")
     deb += ar_member("control.tar.gz", control_gz)
@@ -166,6 +213,7 @@ def main() -> None:
     parser.add_argument("--app", required=True, help="Path to StremioAutoplay.app")
     parser.add_argument("--version", required=True)
     parser.add_argument("--out-dir", required=True)
+    parser.add_argument("--helper", help="Path to the compiled root updater helper for the .deb")
     args = parser.parse_args()
 
     app_dir = args.app
@@ -174,9 +222,14 @@ def main() -> None:
     if not os.path.isfile(os.path.join(app_dir, "StremioAutoplay")):
         raise SystemExit(f"App binary not found inside: {app_dir}")
 
+    if not args.helper:
+        raise SystemExit("--helper is required so the .deb includes the background updater")
+    if not os.path.isfile(args.helper):
+        raise SystemExit(f"Updater helper not found: {args.helper}")
+
     deb_name = f"stremio-autoplay-tvos_{args.version}_{ARCHITECTURE}.deb"
     deb_path = os.path.join(args.out_dir, "debs", deb_name)
-    build_deb(app_dir, args.version, deb_path)
+    build_deb(app_dir, args.version, deb_path, helper_path=args.helper)
 
     packages = packages_entry(args.version, deb_path, app_dir) + "\n"
     os.makedirs(args.out_dir, exist_ok=True)
@@ -208,6 +261,7 @@ def main() -> None:
         f.write(release)
 
     print(f"Built {deb_path} ({os.path.getsize(deb_path)} bytes)")
+    print(f"Included background updater helper: {args.helper}")
     print(packages)
     print(release)
 

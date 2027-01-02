@@ -136,6 +136,7 @@ enum StreamSmokeData {
 #endif
 
 struct MainTabsView: View {
+    @Environment(AppModel.self) private var model
     @State private var tab: AppTab = .home
     @State private var loadedTabs: Set<AppTab> = [.home]
     @State private var showSearch = false
@@ -189,6 +190,9 @@ struct MainTabsView: View {
         }
         .background(Color.appBackground.ignoresSafeArea())
         .ignoresSafeArea(.container, edges: [.top, .leading, .trailing])
+        .task {
+            await model.checkForUpdates()
+        }
         .fullScreenCover(isPresented: $showSearch) {
             SearchView()
         }

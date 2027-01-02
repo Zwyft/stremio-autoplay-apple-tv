@@ -5,6 +5,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case liveTV
     case addons
     case account
+    case updates
     case about
 
     var id: String { rawValue }
@@ -15,6 +16,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .liveTV: return "Live TV"
         case .addons: return "Addons"
         case .account: return "Account"
+        case .updates: return "Updates"
         case .about: return "About"
         }
     }
@@ -25,16 +27,18 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .liveTV: return "iptv-org channels and countries"
         case .addons: return "Stream and catalog addons"
         case .account: return "Your Stremio account"
+        case .updates: return "Automatic app updates"
         case .about: return "Version and diagnostics"
         }
     }
 
     var panelSubtitle: String {
         switch self {
-        case .playback: return "The best stream is picked for this Apple TV. Your choices stay off until the player needs them."
+        case .playback: return "Play checks the best streams for this Apple TV, tests the line speed and starts the best one that fits."
         case .liveTV: return "Free channels and TV guide from iptv-org. Sports uses English-speaking countries."
         case .addons: return "Addons give the app its catalogs, streams and subtitles."
         case .account: return "Your Stremio account syncs your library and addons. Signing in is optional."
+        case .updates: return "Check the Sileo source for a newer build and see how automatic updates work."
         case .about: return "Version, license and playback notes for this Apple TV build."
         }
     }
@@ -45,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .liveTV: return "dot.radiowaves.left.and.right"
         case .addons: return "square.grid.2x2.fill"
         case .account: return "person.crop.circle.fill"
+        case .updates: return "arrow.triangle.2.circlepath"
         case .about: return "info.circle.fill"
         }
     }
@@ -66,7 +71,7 @@ enum SettingsCategoryGroup: String, CaseIterable, Identifiable {
     var categories: [SettingsCategory] {
         switch self {
         case .general: return [.playback, .liveTV, .addons]
-        case .accountSystem: return [.account, .about]
+        case .accountSystem: return [.account, .updates, .about]
         }
     }
 }
@@ -75,8 +80,16 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selected: SettingsCategory = .playback
+    @State private var selected: SettingsCategory
     @State private var reloadingAddons = false
+    private let initialCategory: SettingsCategory
+
+    init() {
+        let showUpdates = ProcessInfo.processInfo.arguments.contains("-showUpdates")
+        let initial: SettingsCategory = showUpdates ? .updates : .playback
+        initialCategory = initial
+        _selected = State(initialValue: initial)
+    }
     @FocusState private var focusedCategory: SettingsCategory?
     @FocusState private var panelEntry: Bool
     @FocusState private var closeFocused: Bool
@@ -166,7 +179,7 @@ struct SettingsView: View {
                                         select(category)
                                         enterPanel()
                                     },
-                                    defaultFocusNamespace: category == .playback ? categoryScope : nil
+                                    defaultFocusNamespace: category == initialCategory ? categoryScope : nil
                                 )
                             }
                         }
@@ -230,6 +243,8 @@ struct SettingsView: View {
                         addonsPage
                     case .account:
                         accountPage
+                    case .updates:
+                        updatesPage
                     case .about:
                         aboutPage
                     }
@@ -253,12 +268,17 @@ struct SettingsView: View {
             SettingsToggleRow(
                 icon: "play.circle.fill",
                 title: "Play the best stream automatically",
-                detail: model.autoPlayBestStream ? "Play picks the best direct stream for this Apple TV and starts it." : "Play opens the stream list so you can pick a stream yourself.",
+                detail: model.autoPlayBestStream ? "Play checks the best direct streams, measures the line speed and starts the first stream that fits." : "Play opens the stream list so you can pick a stream yourself.",
                 isOn: model.autoPlayBestStream,
                 focusBinding: $panelEntry
             ) {
                 model.setAutoPlayBestStream(!model.autoPlayBestStream)
             }
+            SettingsInfoRow(
+                icon: "waveform.path.ecg",
+                title: "Stream check before play",
+                detail: "Auto-play tests the top direct links with a small video sample. Dead links are skipped, and a stream that fails or stalls switches to the next best link."
+            )
             SettingsInfoRow(
                 icon: "captions.bubble.fill",
                 title: "English only",
@@ -284,8 +304,8 @@ struct SettingsView: View {
             )
             SettingsInfoRow(
                 icon: "speedometer",
-                title: "Line headroom",
-                detail: "Direct files need 15% headroom. The bitrate cap is 12 Mbps at 1080p and 6 Mbps at 720p."
+                title: "Line speed and headroom",
+                detail: "Direct files need 15% headroom. The bitrate cap is 12 Mbps at 1080p and 6 Mbps at 720p. If your line is slower, auto-play picks a lower bitrate stream."
             )
             SettingsInfoRow(
                 icon: "captions.bubble",
@@ -474,6 +494,58 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
+    }
+
+    private var updatesPage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            groupTitle("Automatic updates")
+            SettingsInfoRow(
+                icon: "checkmark.shield.fill",
+                title: "Background updater",
+                detail: UpdaterService.isBackgroundUpdaterInstalled
+                    ? "On. Checks the Sileo source every hour and installs newer versions without opening PurePKG."
+                    : "Not active in this side-loaded build. Install the .deb from the Sileo source once to turn on automatic updates."
+            )
+            SettingsActionRow(
+                title: "Check for updates now",
+                detail: updateCheckDetail,
+                icon: "arrow.clockwise",
+                style: .primary,
+                focusBinding: $panelEntry
+            ) {
+                guard !model.isCheckingForUpdates else { return }
+                Task { await model.checkForUpdates(manual: true) }
+            }
+            SettingsInfoRow(
+                icon: "shippingbox.fill",
+                title: "Current version",
+                detail: "Version \(appVersion) (build \(appBuild)). Updates come from the Sileo source over HTTPS and are checked against its SHA256 checksum before install."
+            )
+            SettingsInfoRow(
+                icon: "info.circle.fill",
+                title: "After an update",
+                detail: "The new version installs on disk. Close and reopen the app to use it. Your Stremio sign-in and settings stay."
+            )
+            if let update = model.availableUpdate {
+                SettingsInfoRow(
+                    icon: "arrow.down.circle.fill",
+                    title: "Version \(update.version) is ready",
+                    detail: "The background updater installs it within an hour. To install now, refresh the Sileo source in PurePKG."
+                )
+            }
+            Text("Sileo source: https://zwyft.github.io/stremio-autoplay-apple-tv/")
+                .font(.system(size: 15))
+                .foregroundStyle(.white.opacity(0.48))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+        }
+    }
+
+    private var updateCheckDetail: String {
+        if model.isCheckingForUpdates { return "Checking the Sileo source…" }
+        if let message = model.updateMessage, !message.isEmpty { return message }
+        return "Check the Sileo source for a newer version."
     }
 
     private var aboutPage: some View {

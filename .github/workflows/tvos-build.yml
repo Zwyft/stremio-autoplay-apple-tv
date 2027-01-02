@@ -67,9 +67,25 @@ jobs:
           swiftc \
             StremioAutoplayTV/Core/Models.swift \
             StremioAutoplayTV/Core/StreamPicker.swift \
+            StremioAutoplayTV/Core/UpdaterService.swift \
             Tests/main.swift \
             -o build/picker-tests
           ./build/picker-tests
+
+      - name: Build background updater helper
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          TVOS_SDK="$(xcrun --sdk appletvos --show-sdk-path)"
+          xcrun swiftc \
+            -target arm64-apple-tvos26.0 \
+            -sdk "$TVOS_SDK" \
+            -O \
+            StremioAutoplayTV/Core/UpdaterService.swift \
+            Updater/main.swift \
+            -o build/stremio-autoplay-updater
+          codesign --force --sign - --timestamp=none build/stremio-autoplay-updater
+          file build/stremio-autoplay-updater
 
       - name: Build tvOS app without Apple signing
         run: |
@@ -144,6 +160,14 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Upload updater helper
+        uses: actions/upload-artifact@v4
+        with:
+          name: StremioAutoplay-updater
+          path: build/stremio-autoplay-updater
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Prepare release notes
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -203,6 +227,12 @@ jobs:
           name: StremioAutoplay-tvOS-adhoc
           path: dist
 
+      - name: Download updater helper
+        uses: actions/download-artifact@v4
+        with:
+          name: StremioAutoplay-updater
+          path: dist/updater
+
       - name: Build .deb and Sileo Packages
         run: |
           set -euo pipefail
@@ -213,7 +243,12 @@ jobs:
             find dist -maxdepth 3 -type d | head -40
             exit 1
           fi
-          python3 scripts/build_sileo_repo.py --app "$APP" --version "$VERSION" --out-dir sileo-repo
+          HELPER="dist/updater/stremio-autoplay-updater"
+          if [ ! -f "$HELPER" ]; then
+            echo "::error::Updater helper was not found in the build artifact"
+            exit 1
+          fi
+          python3 scripts/build_sileo_repo.py --app "$APP" --version "$VERSION" --helper "$HELPER" --out-dir sileo-repo
           ls -lh sileo-repo sileo-repo/debs
           cat sileo-repo/Packages
 

@@ -25,10 +25,14 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     @ObservationIgnored private var didReportPlayback = false
     @ObservationIgnored private var didDisableVLCSubtitles = false
     @ObservationIgnored private var isStopping = false
+    @ObservationIgnored private var didReportFailure = false
+    @ObservationIgnored private var isVLCBuffering = false
     @ObservationIgnored private var live = false
+    @ObservationIgnored var onFailure: ((String) -> Void)?
     @ObservationIgnored private var pendingStream: StreamSource?
     @ObservationIgnored private weak var drawable: UIView?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
+    @ObservationIgnored private var stallWatchdog: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -49,6 +53,7 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         }
         didLoad = true
         isStopping = false
+        didReportFailure = false
         didReportPlayback = false
         live = isLive
         pendingStream = stream
@@ -63,8 +68,9 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         didStart = true
         let media = VLCMedia(url: url)
         // VLCKit handles MKV, H.264, HEVC, AC3, DTS and TrueHD, and HLS live streams.
-        media.addOption(":network-caching=\(live ? 1200 : 1500)")
-        media.addOption(":live-caching=1200")
+        // A 2.5 second network buffer keeps 1080p playback smooth on Wi-Fi.
+        media.addOption(":network-caching=\(live ? 1500 : 2500)")
+        media.addOption(":live-caching=1500")
         media.addOption(":no-video-title-show")
         media.addOption(":no-sub-autodetect-file")
         player.media = media
@@ -84,16 +90,47 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
 
     private func watchdogFired() {
         guard !isStopping, errorMessage == nil, !didReportPlayback else { return }
-        isBuffering = false
-        isPlaying = false
-        errorMessage = live
+        reportFailure(live
             ? "This channel is taking too long to start. Pick another channel or try a different link."
-            : "This stream is taking too long to start. Pick another stream or try a different link."
+            : "This stream is taking too long to start. Pick another stream or try a different link.")
     }
 
     private func cancelWatchdog() {
         watchdog?.cancel()
         watchdog = nil
+    }
+
+    private func armStallWatchdog() {
+        guard stallWatchdog == nil else { return }
+        stallWatchdog = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.stallWatchdogFired()
+        }
+    }
+
+    private func cancelStallWatchdog() {
+        stallWatchdog?.cancel()
+        stallWatchdog = nil
+    }
+
+    private func stallWatchdogFired() {
+        stallWatchdog = nil
+        guard !isStopping, errorMessage == nil, didReportPlayback, isVLCBuffering else { return }
+        reportFailure(live
+            ? "This channel stopped sending video. Pick another channel or try a different link."
+            : "This stream stopped sending video. Pick another stream or try a different link.")
+    }
+
+    private func reportFailure(_ message: String) {
+        guard !isStopping, !didReportFailure else { return }
+        didReportFailure = true
+        cancelWatchdog()
+        cancelStallWatchdog()
+        isBuffering = false
+        isPlaying = false
+        errorMessage = message
+        onFailure?(message)
     }
 
     func togglePlayPause() {
@@ -121,6 +158,8 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
                 didReportPlayback = true
                 cancelWatchdog()
             }
+            isVLCBuffering = false
+            cancelStallWatchdog()
             if !isPlaying { isPlaying = true }
             if isBuffering { isBuffering = false }
         }
@@ -136,12 +175,19 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         guard !isStopping else { return }
         switch player.state {
         case .opening:
+            isVLCBuffering = true
             if !player.isPlaying { isBuffering = true }
         case .buffering:
+            isVLCBuffering = true
             if !player.isPlaying { isBuffering = true }
+            if didReportPlayback {
+                armStallWatchdog()
+            }
         case .playing:
             didReportPlayback = true
+            isVLCBuffering = false
             cancelWatchdog()
+            cancelStallWatchdog()
             isBuffering = false
             isPlaying = true
             errorMessage = nil
@@ -150,28 +196,30 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
                 didDisableVLCSubtitles = true
             }
         case .paused:
+            isVLCBuffering = false
+            cancelStallWatchdog()
             isBuffering = false
             isPlaying = false
         case .ended:
             didReportPlayback = true
+            isVLCBuffering = false
             cancelWatchdog()
+            cancelStallWatchdog()
             isBuffering = false
             isPlaying = false
         case .error:
-            cancelWatchdog()
-            isBuffering = false
-            isPlaying = false
-            errorMessage = live
+            reportFailure(live
                 ? "This channel could not be played. Pick another channel or try a different link."
-                : "This stream could not be played. Pick another stream or try a different link."
+                : "This stream could not be played. Pick another stream or try a different link.")
         case .stopped:
+            isVLCBuffering = false
+            cancelStallWatchdog()
             isBuffering = false
             isPlaying = false
             if didStart && !didReportPlayback && errorMessage == nil {
-                cancelWatchdog()
-                errorMessage = live
+                reportFailure(live
                     ? "This channel stopped before it could play. Pick another channel or try a different link."
-                    : "This stream stopped before it could play. Pick another stream or try a different link."
+                    : "This stream stopped before it could play. Pick another stream or try a different link.")
             }
         case .esAdded:
             player.currentVideoSubTitleIndex = -1
@@ -230,6 +278,8 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     func stop() {
         isStopping = true
         cancelWatchdog()
+        cancelStallWatchdog()
+        isVLCBuffering = false
         player.stop()
         player.drawable = nil
         player.media = nil
@@ -265,6 +315,7 @@ struct PlayerView: View {
     let request: PlayRequest?
     let onExit: () -> Void
     var onGuide: (() -> Void)? = nil
+    var onFailure: ((String) -> Void)? = nil
 
     @State private var controller = PlayerController()
     @State private var subtitleTracks: [SubtitleTrack] = []
@@ -415,6 +466,7 @@ struct PlayerView: View {
         .onAppear {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try? AVAudioSession.sharedInstance().setActive(true)
+            controller.onFailure = onFailure
             controller.load(stream: stream, isLive: isLive)
         }
         .onDisappear {

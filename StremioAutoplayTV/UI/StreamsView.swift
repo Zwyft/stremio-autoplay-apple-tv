@@ -16,15 +16,29 @@ struct StreamsView: View {
     @State private var didAutoPlay = false
     @State private var didAutoFocusBest = false
     @State private var didLoad = false
+    @State private var autoplayStatus: String?
+    @State private var speedNote: String?
+    @State private var fallbackQueue: [RankedStream] = []
+    @State private var attemptedCount = 0
     @Namespace private var listScope
 
     var body: some View {
         ZStack {
             Color.appBackground.ignoresSafeArea()
             if let playing = playing {
-                PlayerView(stream: playing.stream, title: request.fullTitle, isLive: false, request: request) {
-                    self.playing = nil
-                }
+                PlayerView(
+                    stream: playing.stream,
+                    title: request.fullTitle,
+                    isLive: false,
+                    request: request,
+                    onExit: {
+                        self.playing = nil
+                        self.fallbackQueue = []
+                        if self.notice?.hasPrefix("Stream ") == true { self.notice = nil }
+                    },
+                    onFailure: autoplay ? { _ in handlePlaybackFailure() } : nil
+                )
+                .id(playing.id)
             } else {
                 streamBrowser
             }
@@ -41,6 +55,10 @@ struct StreamsView: View {
         loading = true
         errorText = nil
         notice = nil
+        autoplayStatus = nil
+        speedNote = nil
+        fallbackQueue = []
+        attemptedCount = 0
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-showStreams") {
             let preview = StreamSmokeData.ranked
@@ -52,19 +70,63 @@ struct StreamsView: View {
         #endif
         let result = await model.rankedStreams(for: request)
         ranked = result
-        best = result.first(where: { $0.eligible && $0.playable })
+        best = StreamPicker.playableOrder(from: result).first
         if result.isEmpty {
             errorText = "No streams were found for this title. Check that a stream addon, such as Torrentio, is in your Stremio addons."
         }
         if autoplay {
-            if let best = best {
-                didAutoPlay = true
-                playing = best
-            } else if !result.isEmpty {
-                notice = "No stream suits this TV for automatic play. Pick a direct stream from the list."
+            let playable = StreamPicker.playableOrder(from: result)
+            if playable.isEmpty {
+                if !result.isEmpty {
+                    notice = "No stream suits this TV for automatic play. Pick a direct stream from the list."
+                }
+            } else {
+                let plan = await AutoPlayEngine.preparePlan(ranked: result) { status in
+                    autoplayStatus = status
+                }
+                autoplayStatus = nil
+                fallbackQueue = plan.fallbacks
+                if let chosen = plan.chosen {
+                    best = chosen
+                    didAutoPlay = true
+                    attemptedCount = 1
+                    if let speed = plan.measuredMbps {
+                        speedNote = "Line check \(formatMbps(speed)) Mbps · stream needs \(formatMbps(chosen.needMbps)) Mbps"
+                    }
+                    loading = false
+                    playing = chosen
+                    return
+                } else {
+                    notice = "The best direct streams did not answer or could not be checked. Pick a direct stream from the list, or try again in a moment."
+                }
             }
         }
         loading = false
+    }
+
+    private func handlePlaybackFailure() {
+        guard autoplay, let current = playing else { return }
+        if let next = fallbackQueue.first {
+            fallbackQueue.removeFirst()
+            attemptedCount += 1
+            notice = "Stream \(attemptedCount - 1) did not play. Trying the next best stream."
+            DispatchQueue.main.async {
+                if self.playing?.id == current.id {
+                    self.playing = next
+                }
+            }
+        } else {
+            fallbackQueue = []
+            if attemptedCount > 1 {
+                notice = "Tried \(attemptedCount) streams. None could play. Pick another link from the list."
+            } else {
+                notice = "The best stream did not play. Pick another link from the list."
+            }
+        }
+    }
+
+    private func formatMbps(_ value: Double) -> String {
+        String(format: "%.1f", value)
     }
 
     // MARK: - Addon filters
@@ -193,6 +255,14 @@ struct StreamsView: View {
                 .lineLimit(1)
                 .padding(.top, 6)
 
+            if let speedNote = speedNote, !speedNote.isEmpty {
+                Text(speedNote)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.appGold.opacity(0.88))
+                    .lineLimit(1)
+                    .padding(.top, 4)
+            }
+
             filterChips
                 .padding(.top, 22)
 
@@ -249,7 +319,7 @@ struct StreamsView: View {
                 HStack(spacing: 16) {
                     ProgressView()
                         .scaleEffect(1.15)
-                    Text(autoplay ? "Choosing the best stream…" : "Loading streams…")
+                    Text(autoplay ? (autoplayStatus ?? "Choosing the best stream…") : "Loading streams…")
                         .font(.system(size: 26, weight: .medium))
                         .foregroundStyle(.white.opacity(0.82))
                 }
@@ -330,6 +400,8 @@ struct StreamsView: View {
             return
         }
         notice = nil
+        fallbackQueue = []
+        attemptedCount = 1
         playing = item
     }
 }

@@ -28,6 +28,10 @@ final class AppModel {
     var errorMessage: String?
     var homeMessage: String?
     var autoPlayBestStream = true
+    var availableUpdate: AppUpdate?
+    var isCheckingForUpdates = false
+    var updateMessage: String?
+    var lastUpdateCheck: Date?
 
     private var didStart = false
     private var liveEPGURLs: [URL] = []
@@ -48,6 +52,9 @@ final class AppModel {
         liveCountry = defaults.string(forKey: "liveCountry") ?? "us"
         if defaults.object(forKey: "autoPlayBestStream") != nil {
             autoPlayBestStream = defaults.bool(forKey: "autoPlayBestStream")
+        }
+        if let stamp = defaults.object(forKey: "lastUpdateCheck") as? Double, stamp > 0 {
+            lastUpdateCheck = Date(timeIntervalSince1970: stamp)
         }
     }
 
@@ -424,6 +431,32 @@ final class AppModel {
     func setAutoPlayBestStream(_ enabled: Bool) {
         autoPlayBestStream = enabled
         UserDefaults.standard.set(enabled, forKey: "autoPlayBestStream")
+    }
+
+    /// Check the Sileo source for a newer build. Manual checks always run; the
+    /// launch check runs at most every six hours.
+    func checkForUpdates(manual: Bool = false) async {
+        guard !isCheckingForUpdates else { return }
+        if !manual, let last = lastUpdateCheck, Date().timeIntervalSince(last) < 6 * 3600 { return }
+        isCheckingForUpdates = true
+        if manual { updateMessage = nil }
+        defer { isCheckingForUpdates = false }
+        do {
+            let update = try await UpdaterService.fetchLatestUpdate(currentVersion: AppInfo.version)
+            availableUpdate = update
+            let now = Date()
+            lastUpdateCheck = now
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "lastUpdateCheck")
+            if let update = update {
+                updateMessage = "Version \(update.version) is available. The background updater installs it. You can also get it now from the Sileo source."
+            } else {
+                updateMessage = "Version \(AppInfo.version) is the newest version."
+            }
+        } catch {
+            if manual {
+                updateMessage = "Could not check for updates. Check the internet connection and try again."
+            }
+        }
     }
 
     func makePlayRequest(for item: CatalogItem, video: MetaVideo? = nil) -> PlayRequest {

@@ -57,4 +57,102 @@ let none = StreamPicker.pickBest(streams: [cam, ts, telesync, french, fourK, av1
 check(none == nil, "no playable stream returns nil")
 let englishNamed = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.ENG 1.9 GB 👤 200")
 check(englishNamed.combinedText.contains("ENG"), "English tag is readable")
+
+// Speed fit, TV headroom and fallback ordering
+let hdHeavy = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.AAC 8.0 GB 👤 200")
+let hdLight = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.AAC 2.0 GB 👤 200")
+let sdLight = makeStream("Torrentio\n720p", "Movie.2024.720p.WEB-DL.H264.AAC 1.5 GB 👤 200")
+let heavyRanked = StreamPicker.rank(streams: [hdHeavy, hdLight, sdLight], runtimeMinutes: 110)
+check(heavyRanked.first(where: { $0.stream.title == hdHeavy.title })?.eligible == true, "8 GB 1080p stream fits the TV cap with headroom")
+let overHeavy = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.AAC 8.7 GB 👤 200")
+check(StreamPicker.rank(streams: [overHeavy], runtimeMinutes: 110).first?.eligible == false, "stream over 12 Mbps with headroom is rejected")
+let autoOrder = StreamPicker.autoPlayOrder(streams: [sdLight, hdLight, hdHeavy], runtimeMinutes: 110)
+check(autoOrder.map { $0.stream.title } == [hdHeavy.title, hdLight.title, sdLight.title], "auto-play order puts the best stream first")
+let lightRanked = autoOrder.first(where: { $0.stream.title == hdLight.title })!
+check(StreamPicker.fitsCap(lightRanked, lineMbps: 3.0), "2 Mbps stream fits a 3 Mbps line with headroom")
+check(!StreamPicker.fitsCap(lightRanked, lineMbps: 2.0), "2 Mbps stream does not fit a 2 Mbps line")
+let pickSlow = StreamPicker.pickBest(streams: [hdHeavy, hdLight, sdLight], runtimeMinutes: 110, lineMbps: 3.0)
+check(pickSlow?.stream.title == hdLight.title, "pickBest matches stream bitrate to line speed")
+let probes = [
+    hdHeavy.id: StreamProbeResult(kind: .ok(speedMbps: 5.0), bytesRead: 512 * 1024, httpStatus: 206),
+    hdLight.id: StreamProbeResult(kind: .ok(speedMbps: 6.0), bytesRead: 512 * 1024, httpStatus: 206),
+    sdLight.id: StreamProbeResult(kind: .ok(speedMbps: 10.0), bytesRead: 512 * 1024, httpStatus: 206)
+]
+check(StreamPicker.fittingCandidate(in: autoOrder, probes: probes)?.id == hdLight.id, "probe selection skips a stream heavier than the line")
+let slowProbes = [
+    hdHeavy.id: StreamProbeResult(kind: .ok(speedMbps: 2.0)),
+    hdLight.id: StreamProbeResult(kind: .ok(speedMbps: 2.0)),
+    sdLight.id: StreamProbeResult(kind: .ok(speedMbps: 2.0))
+]
+check(StreamPicker.fittingCandidate(in: autoOrder, probes: slowProbes) == nil, "no stream fits a 2 Mbps line")
+check(StreamPicker.reachableFallback(in: autoOrder, probes: slowProbes)?.id == sdLight.id, "slow line falls back to the lowest bitrate reachable stream")
+let deadProbes = [
+    hdHeavy.id: StreamProbeResult(kind: .dead),
+    hdLight.id: StreamProbeResult(kind: .unsupported),
+    sdLight.id: StreamProbeResult(kind: .dead)
+]
+check(StreamPicker.fittingCandidate(in: autoOrder, probes: deadProbes) == nil, "dead probes do not pick a stream")
+check(StreamPicker.reachableFallback(in: autoOrder, probes: deadProbes)?.id == hdLight.id, "range-blocked server is used after measured streams")
+let deadFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: deadProbes, excluding: hdLight.id, limit: 3)
+check(deadFallback.map { $0.id } == [hdHeavy.id, sdLight.id], "fallback order keeps failed probe streams as a last resort")
+let mixedProbes = [
+    hdHeavy.id: StreamProbeResult(kind: .dead),
+    hdLight.id: StreamProbeResult(kind: .unsupported)
+]
+let mixedFallback = StreamPicker.fallbackOrder(from: autoOrder, probes: mixedProbes, excluding: hdHeavy.id, limit: 1)
+check(mixedFallback.map { $0.id } == [hdLight.id], "fallback order respects the limit and picks unsupported before unprobed")
+
+// Updater parsing, version compare and checksum tests
+let packagesText = """
+Package: app.stremioorigin.appletv
+Version: 0.4.1
+Architecture: appletvos-arm64
+Filename: ./debs/stremio-autoplay-tvos_0.4.1_appletvos-arm64.deb
+Size: 123456
+SHA256: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+Description: Stremio Autoplay for Apple TV HD
+
+"""
+let entry = UpdaterService.parsePackages(packagesText)
+check(entry?.version == "0.4.1", "updater reads the package version")
+check(entry?.filename == "./debs/stremio-autoplay-tvos_0.4.1_appletvos-arm64.deb", "updater reads the deb filename")
+check(entry?.size == 123456, "updater reads the deb size")
+check(entry?.sha256 == "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", "updater reads the SHA256")
+check(UpdaterService.parsePackages(packagesText, package: "other.package") == nil, "updater ignores other packages")
+check(UpdaterService.compareVersions("0.4.0", "0.3.9") > 0, "version 0.4.0 is newer than 0.3.9")
+check(UpdaterService.compareVersions("0.4", "0.4.0") == 0, "version 0.4 equals 0.4.0")
+check(UpdaterService.isNewer("0.5.0", than: "0.4.0"), "0.5.0 is a newer version")
+check(!UpdaterService.isNewer("0.4.0", than: "0.4.0"), "same version is not newer")
+let update = UpdaterService.latestUpdate(packagesText: packagesText, currentVersion: "0.4.0")
+check(update?.version == "0.4.1", "updater finds a newer release")
+check(update?.debURL.absoluteString == "https://zwyft.github.io/stremio-autoplay-apple-tv/debs/stremio-autoplay-tvos_0.4.1_appletvos-arm64.deb", "updater resolves the deb download URL")
+check(UpdaterService.latestUpdate(packagesText: packagesText, currentVersion: "0.4.1") == nil, "updater does not offer the same version")
+check(UpdaterService.latestUpdate(packagesText: "Package: other.package\nVersion: 9.9.9\n", currentVersion: "0.4.0") == nil, "updater ignores packages with another id")
+check(UpdaterService.sha256Hex(Data("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA256 helper matches the test vector")
+let sampleData = Data("stremio-update-test".utf8)
+let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("updater-test-\(UUID().uuidString).deb")
+try! sampleData.write(to: tempFile)
+defer { try? FileManager.default.removeItem(at: tempFile) }
+let sampleURL = URL(string: "https://example.com/update.deb")!
+let goodUpdate = AppUpdate(version: "0.4.1", debURL: sampleURL, sha256: UpdaterService.sha256Hex(sampleData), size: sampleData.count)
+do {
+    try UpdaterService.verifyDownload(at: tempFile, update: goodUpdate)
+    check(true, "download with matching size and SHA256 verifies")
+} catch {
+    check(false, "download with matching size and SHA256 verifies")
+}
+let wrongHash = AppUpdate(version: "0.4.1", debURL: sampleURL, sha256: String(repeating: "0", count: 64), size: sampleData.count)
+do {
+    try UpdaterService.verifyDownload(at: tempFile, update: wrongHash)
+    check(false, "download with wrong SHA256 is rejected")
+} catch {
+    check(true, "download with wrong SHA256 is rejected")
+}
+let wrongSize = AppUpdate(version: "0.4.1", debURL: sampleURL, sha256: goodUpdate.sha256, size: sampleData.count + 1)
+do {
+    try UpdaterService.verifyDownload(at: tempFile, update: wrongSize)
+    check(false, "download with wrong size is rejected")
+} catch {
+    check(true, "download with wrong size is rejected")
+}
 print("picker tests passed")
