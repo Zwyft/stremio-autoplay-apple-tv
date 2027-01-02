@@ -31,8 +31,8 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     @ObservationIgnored private var live = false
     @ObservationIgnored var onFailure: ((String, Double) -> Void)?
     @ObservationIgnored private var pendingStream: StreamSource?
-    @ObservationIgnored private var pendingStartSeconds: Double = 0
-    @ObservationIgnored private var didApplyStartSeek = true
+    @ObservationIgnored private var pendingStartSeek: Double?
+    @ObservationIgnored private var didRequestStartSeek = false
     @ObservationIgnored private weak var drawable: UIView?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var stallWatchdog: Task<Void, Never>?
@@ -54,15 +54,15 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
             errorMessage = "This stream has no direct video link."
             return
         }
-        let resume = isLive ? 0 : PlaybackResume.nextStartSeconds(failedAt: startSeconds, previousStart: 0)
+        let resume = isLive ? 0 : PlaybackResume.clamped(startSeconds)
         didLoad = true
         isStopping = false
         didReportFailure = false
         didReportPlayback = false
         live = isLive
         pendingStream = stream
-        pendingStartSeconds = resume
-        didApplyStartSeek = resume <= 0
+        pendingStartSeek = resume > 0 ? resume : nil
+        didRequestStartSeek = false
         currentSeconds = resume
         durationSeconds = 0
         subtitleMessage = nil
@@ -132,10 +132,11 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     }
 
     private func applyPendingStartSeekIfNeeded() {
-        guard !didApplyStartSeek, pendingStartSeconds > 0, player.isPlaying, player.isSeekable else { return }
-        didApplyStartSeek = true
-        player.time = VLCTime(int: PlaybackResume.milliseconds(for: pendingStartSeconds))
-        currentSeconds = pendingStartSeconds
+        guard let target = pendingStartSeek, player.isPlaying, player.isSeekable else { return }
+        pendingStartSeek = nil
+        didRequestStartSeek = true
+        player.time = VLCTime(int: PlaybackResume.milliseconds(for: target))
+        currentSeconds = target
     }
 
     private func reportFailure(_ message: String) {
@@ -160,7 +161,15 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
     private func updateTime() {
         applyPendingStartSeekIfNeeded()
         let milliseconds = Double(player.time.value?.doubleValue ?? 0)
-        let seconds = max(0, milliseconds / 1000)
+        var seconds = max(0, milliseconds / 1000)
+        if didRequestStartSeek {
+            if seconds > 0 {
+                didRequestStartSeek = false
+            } else if currentSeconds > 0 {
+                // Keep the resume time until VLC reports the seek result.
+                seconds = currentSeconds
+            }
+        }
         // VLC reports time many times each second. Update the progress bar at 4 Hz
         // so the player view does not redraw on every VLC callback.
         if abs(seconds - currentSeconds) >= 0.25 || (seconds == 0 && currentSeconds != 0) {
@@ -304,8 +313,8 @@ final class PlayerController: NSObject, VLCMediaPlayerDelegate {
         player.drawable = nil
         player.media = nil
         pendingStream = nil
-        pendingStartSeconds = 0
-        didApplyStartSeek = true
+        pendingStartSeek = nil
+        didRequestStartSeek = false
         didLoad = false
         didStart = false
         didReportPlayback = false
