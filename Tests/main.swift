@@ -13,10 +13,6 @@ func makeStream(_ name: String, _ title: String, url: String? = "https://example
     )
 }
 
-let magnet = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264 1.9 GB 👤 200", url: "magnet:?xt=urn:btih:abc123", infoHash: "abc123")
-check(magnet.isDirect == false, "magnet URL is not a direct stream")
-check(good.isDirect == true, "https URL is a direct stream")
-
 func check(_ condition: Bool, _ label: String) {
     if !condition {
         fputs("FAIL: \(label)\n", stderr)
@@ -37,6 +33,9 @@ let torrentOnly = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264 1
 let hevc = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.HEVC.AAC 1.9 GB 👤 200")
 let hdr = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.HDR.H264 1.9 GB 👤 200")
 let dts = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264.DTS 1.9 GB 👤 200")
+let magnet = makeStream("Torrentio\n1080p", "Movie.2024.1080p.WEB-DL.H264 1.9 GB 👤 200", url: "magnet:?xt=urn:btih:abc123", infoHash: "abc123")
+check(magnet.isDirect == false, "magnet URL is not a direct stream")
+check(good.isDirect == true, "https URL is a direct stream")
 
 let ranked = StreamPicker.rank(streams: [good, cam, ts, telesync, french, fourK, av1, dvOnly, torrentOnly, hevc, hdr, dts], runtimeMinutes: 110)
 check(ranked.first(where: { $0.stream.title == good.title })?.eligible == true, "good stream is eligible")
